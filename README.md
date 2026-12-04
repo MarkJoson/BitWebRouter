@@ -1,4 +1,4 @@
-# Campus Gateway / CampusWrt
+# BitWebRouter · Campus Gateway
 
 接线为校园网接 WAN、普通交换机接 LAN。BitWebRouter 的用户网段为 `192.168.20.0/24`，网关为 `192.168.20.1`。Campus Gateway 按设备 MAC 分配逻辑 WAN，用户直接在校园网官方页面登录，也可输入另一台设备的 IP 或 MAC 共享自己的出口。连续 10 分钟没有在线成员的 WAN 自动回收。[BitWebRouter 现场配置](sites/BitWebRouter/README.md)
 
@@ -6,11 +6,73 @@
 
 维护设备可以保留自己的静态 IP，由管理员登记并指定一台设备自动登录校园网，同组共用一个独立出口。[维护设备设置](docs/deployment.md#维护设备共用一个-wan)
 
-0.5.0-r1 支持最多 128 个按需创建的 WAN 组，提供 [核心服务 APK](dist/gateway/campus-gateway-0.5.0-r1.apk) 和 [LuCI 插件 APK](dist/gateway/luci-app-campus-gateway-0.5.0-r1.apk)。预装 0.4.1-r1 的镜像见 [Developer 实验镜像](dist/campuswrt-25.12.6-developer-gateway-lab-x86-64-uefi/)。实验镜像默认停用，填写站点参数后启用。构建、启用和回滚见 [实验部署](docs/deployment.md)，校园网接入参数见 [Provider 配置](docs/campus-provider.md)，验收状态见 [测试报告](docs/test-report.md)。
+0.5.0-r1 支持最多 128 个按需创建的 WAN 组。运行 `make gateway-package` 后，核心服务和 LuCI 插件的 APK 会生成在 `dist/gateway/`。实验镜像默认停用，填写站点参数后启用。构建、启用和回滚见 [实验部署](docs/deployment.md)，校园网接入参数见 [Provider 配置](docs/campus-provider.md)，验收状态见 [测试报告](docs/test-report.md)。
 
-以下保留原 Developer 启动底座的构建与 ESXi 导入说明。其中启动底座镜像和实验镜像均使用 UEFI、2048 MiB ext4 根分区及 PVSCSI 磁盘。
+## 一个 LAN 如何共享多个校园网出口
+
+![手机和笔记本共用 cwan001，台式机使用 cwan002；三台设备接同一交换机，两组共用物理上联 eth1](docs/images/device-groups.png)
+
+设手机和笔记本都从 LAN 获得 `192.168.20.x` 地址，默认网关都是 `192.168.20.1`。OpenWrt 在 `br-lan` 上读取 DHCP 租约，并用 ARP 应答确认当前的 **MAC 与 IP 配对**。手机打开门户后，网关找到它所属的组；首次独立连接时，就为它分配一个组。整个过程只需要一个 LAN 口，普通交换机无需配置 VLAN。[设备识别](gateway/lan.go) · [组与出口的分配](gateway/service.go)
+
+第 1 组需要出口时，网关在校园网卡 `eth1` 上创建 macvlan 子接口 `cwan001`。它使用该组自己的 MAC，通过独立的 `udhcpc` 向校园网申请地址。手机纳管笔记本后，两台设备保留各自的 LAN 地址，共用这份校园网租约。第三台设备独立登录时使用另一条逻辑 WAN，例如 `cwan002`。校园网看到的是各组的出口地址。[逻辑接口与 DHCP 客户端](gateway/linux.go)
+
+### 直连时，一个包怎么走？
+
+![直连出站路径依次经过 br-lan、nftables 打标、ip rule 查表 12001，以及 cwan001 出口上的 SNAT](docs/images/policy-routing.png)
+
+以第 1 组的手机访问外网为例：
+
+1. **识别来源。** 包从 `br-lan` 进入，nftables 匹配源 MAC、源 IPv4 和有效的在线记录，再把组号写入当前包的 `meta mark`。
+2. **选择出口。** Linux 的策略路由规则 `ip rule` 根据标记选中表 `12001`。这张表的默认路由指定 `cwan001`。
+3. **检查权限。** 转发规则核对进出接口、设备配对和认证状态。允许转发时，将组号写入连接的 `ct mark`。在 BitWebRouter 现场，等待认证的设备可以经本组 WAN 打开深澜页面 `10.0.0.55:80`；只有本组 WAN 的 HTTPS 联网探测得到 204 并取得本地转发许可后，才放行普通上网流量。这样，学校登录请求和登录后的连接走同一个出口。
+4. **转换地址并接收回包。** 出站时，SNAT 将手机的 LAN 源地址改为本组的校园网地址。回包到达后，conntrack 将目的地址还原为手机的 LAN 地址；防火墙检查它属于本组已放行的连接，再发回 `br-lan`。因此 `meta mark` 用于本次查表，`ct mark` 用于识别同一连接及其回包。[转发与 NAT 规则](gateway/policy.go) · [按 WAN 探测认证状态](gateway/provider.go)
+
+### 路由表具体怎么配？
+
+以下按 **0.5.0 的默认配置**说明。`s` 是正在使用的 WAN 槽号，取值为 1 至 128。路由表号与规则优先级分别编号，`ip rule` 的优先级数值越小越先匹配。[默认参数](gateway/config.go) · [直连路由安装](gateway/linux.go) · [代理路由安装](gateway/proxy_runtime.go)
+
+| 项目 | 计算方式 | 第 1 组 | 第 2 组 |
+|---|---|---|---|
+| 直连表 | `12000 + s` | `12001` | `12002` |
+| 直连标记 | `s << 24` | `0x01000000` | `0x02000000` |
+| 查表规则优先级 | `12000 + 2 × s` | `12002` | `12004` |
+| Clash 接管表 | `12000 + 128 + s` | `12129` | `12130` |
+| Clash 接管标记 | 直连标记按位或 `0x00800000` | `0x01800000` | `0x02800000` |
+
+假设学校给 `cwan001` 分配了 `10.4.58.203/23`，网关为 `10.4.58.1`。生成的直连表和策略规则等价于：
+
+```text
+# ip -4 route show table 12001
+10.4.58.0/23 dev cwan001 scope link src 10.4.58.203
+default via 10.4.58.1 dev cwan001 src 10.4.58.203
+
+# ip -4 rule show（仅列出第 1 组的直连规则）
+12002: from all fwmark 0x01000000/0xff800000 lookup 12001
+12003: from all fwmark 0x01000000/0xff800000 unreachable
+```
+
+即使两组从学校拿到**相同的上游网关**，各自的表也会指定不同的出口设备。给 macvlan 配地址时，服务使用 `noprefixroute`，避免在主路由表中反复添加同一条校园网段路由。如果组表缺少可用路由，下一条匹配的 `unreachable` 规则会终止查找，防止流量落到路由器自身的默认 WAN。
+
+在已有第 1 组租约的 OpenWrt 上，可用以下只读命令对照接口、规则和内核最终选择的出口。最后一条应返回 `dev cwan001`；它验证选路，校园认证状态还需通过联网探测确认。
+
+```sh
+ip -d link show dev cwan001
+ip -4 rule show
+ip -4 route show table 12001
+ip -4 route get 202.69.4.32 mark 0x01000000
+```
+
+### 开启 Clash 后，为什么要选两次路？
+
+![第一组设备经表 12129 和 TUN cgt001 进入 Mihomo；Mihomo 的出站连接经 veth、表 12001 和 cwan001 发往校园网](docs/images/clash-routing.png)
+
+**第一次选路把应用流量交给 Mihomo。** 第 1 组的普通上网流量带上 `0x01800000` 标记，表 `12129` 的默认路由指向 TUN 设备 `cgt001`。Mihomo 从 TUN 读取数据，按该组的配置决定直连或使用代理节点。
+
+**第二次选路把 Mihomo 的出站连接送回本组 WAN。** 每组 Mihomo 运行在独立的 Linux 网络命名空间里。它发起的连接通过一对 veth 接口回到 OpenWrt，获得直连标记 `0x01000000`，再查表 `12001`，从 `cwan001` 发出。因此选择 `DIRECT` 仍使用本组校园网出口；选择代理节点时，到节点的连接也使用同一出口。学校登录目标有单独的直连规则。[TUN 和网络命名空间](gateway/proxy_runtime.go) · [代理流量的标记和权限](gateway/proxy_policy.go)
 
 ## 镜像与构建
+
+Developer 启动底座和实验镜像均使用 UEFI、2048 MiB ext4 根分区和 PVSCSI 磁盘。
 
 | 产物 | 用途 |
 | --- | --- |
