@@ -1,0 +1,2 @@
+set cg_alive { type ipv4_addr; flags timeout; }
+chain cg_forward { }

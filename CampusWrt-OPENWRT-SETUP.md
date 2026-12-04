@@ -206,13 +206,13 @@ WAN 接校园网，LAN 接普通交换机，终端共用一个 IPv4 子网。先
 
 ### 3.2 DHCP、DNS 与无线接入
 
-现场 LAN 为 `192.168.30.0/24`，原路由器为 `192.168.30.1`，CampusWrt 为 `192.168.30.2`。普通终端使用 DHCP 时，由一个 DHCP 服务提供 IPv4、网关和本地 DNS。维护设备可手动设置静态 IP 和网关 `192.168.30.2`，在 LuCI 登记后共用维护出口。使用 Campus Gateway 的 DNS 时，为它留出 LAN 地址上的 TCP/UDP 53，保留 dnsmasq 的 DHCP 功能。若已有 AP，将无线客户端桥接到同一 LAN，确认 OpenWrt 能分别观测手机与电脑的源 MAC。已有终端之间的通信可能直接经过交换机。
+BitWebRouter 的 LAN 为 `192.168.20.0/24`，OpenWrt 通过 DHCP 发布网关和 DNS `192.168.20.1`。维护设备可在该网段使用静态 IP 和网关 `192.168.20.1`，在 LuCI 登记后共用维护出口。使用 Campus Gateway 的 DNS 时，为它留出 LAN 地址上的 TCP/UDP 53，保留 dnsmasq 的 DHCP 功能。若已有 AP，将无线客户端桥接到同一 LAN，确认 OpenWrt 能分别观测手机与电脑的源 MAC。已有终端之间的通信可能直接经过交换机。
 
 ## 4. 防火墙、策略路由与 openNDS
 
 ### 4.1 基础 firewall4 配置
 
-通过 fw4 为 LAN 上网设置静态拒绝基线。仅对当前设备和指定逻辑 WAN 开启经验证的转发许可。LAN 提供 DHCP、DNS 和 HTTPS 门户，管理员从同一 LAN 登录 LuCI，在「服务 → 校园网关」执行运维操作。rpcd 按当前会话校验读写权限。校园网上联接收合法 DHCP 回包，普通终端的上网流量必须匹配所属逻辑 WAN。单 LAN 模式启用前须验证产品门控与 fw4 的实际规则顺序。
+通过 fw4 为 LAN 上网设置静态拒绝基线。仅对当前设备和指定逻辑 WAN 开启经验证的转发许可。LAN 提供 DHCP、DNS 和用户门户（BitWebRouter 使用 HTTP 8080），管理员从同一 LAN 登录 LuCI，在「服务 → 校园网关」执行运维操作。rpcd 按当前会话校验读写权限。校园网上联接收合法 DHCP 回包，普通终端的上网流量必须匹配所属逻辑 WAN。单 LAN 模式启用前须验证产品门控与 fw4 的实际规则顺序。
 
 ### 4.2 Campus Gateway 动态数据平面
 

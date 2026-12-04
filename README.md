@@ -1,6 +1,6 @@
 # Campus Gateway / CampusWrt
 
-接线为校园网接 WAN、普通交换机接 LAN，所有设备共用 LAN 网段 `192.168.30.0/24`，新镜像网关为 `192.168.30.2`。Campus Gateway 按设备 MAC 分配逻辑 WAN，用户直接在校园网官方页面登录，也可输入另一台设备的 IP 或 MAC 共享自己的出口。连续 10 分钟没有在线成员的 WAN 自动回收。
+接线为校园网接 WAN、普通交换机接 LAN。BitWebRouter 的用户网段为 `192.168.20.0/24`，网关为 `192.168.20.1`。Campus Gateway 按设备 MAC 分配逻辑 WAN，用户直接在校园网官方页面登录，也可输入另一台设备的 IP 或 MAC 共享自己的出口。连续 10 分钟没有在线成员的 WAN 自动回收。[BitWebRouter 现场配置](sites/BitWebRouter/README.md)
 
 镜像默认使用 Material 主题和简体中文。管理员登录 OpenWrt 后，在 **LuCI → 服务 → 校园网关** 查看网关状态或断开指定出口。普通用户在设备门户 `/portal` 登录校园网和自助纳管。主设备可在「我的 WAN · 代理与分流」导入自己的 HTTPS 节点订阅或 Clash YAML，启用 Mihomo 后从本地 metacubexd 面板切换节点。个人组内任一有效成员都能先登录。即使网关服务重启或 WAN 已回收，也会恢复原组、Clash 配置、启用状态和上次选择的可用节点。
 

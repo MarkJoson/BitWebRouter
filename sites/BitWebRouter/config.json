@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "mode": "trusted-lab-only",
+  "uplink": "eth1",
+  "users_bridge": "br-lan",
+  "users": "192.168.20.1/24",
+  "portal_host": "bitwebrouter.lan",
+  "portal_port": 8080,
+  "tls_cert": "/etc/campus-gateway/tls.crt",
+  "tls_key": "/etc/campus-gateway/tls.key",
+  "fas_key_file": "/etc/campus-gateway/fas.key",
+  "provider": "bit-srun",
+  "portal_url": "http://10.0.0.55/index_8.html",
+  "portal_targets": [
+    {
+      "host": "10.0.0.55",
+      "ip": "10.0.0.55",
+      "port": 80
+    }
+  ],
+  "probe_url": "https://connect.rom.miui.com/generate_204",
+  "probe_ip": "202.69.4.32",
+  "lease_file": "/tmp/dhcp.leases",
+  "max_wans": 16,
+  "max_pending": 4,
+  "opennds": true,
+  "luci_https_port": 443,
+  "portal_http": true
+}

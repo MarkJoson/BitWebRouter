@@ -1,0 +1,14 @@
+iifname "cgt*" jump cg_forward
+iifname "cgt*" drop
+iifname "cgp*" jump cg_forward
+iifname "cgp*" drop
+oifname "cgt*" jump cg_forward
+oifname "cgt*" drop
+oifname "cgp*" jump cg_forward
+oifname "cgp*" drop
+iifname "br-lan" jump cg_forward
+oifname "br-lan" jump cg_forward
+iifname "br-lan" drop
+oifname "br-lan" drop
+iifname "cwan*" drop
+oifname "cwan*" drop
