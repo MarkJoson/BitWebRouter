@@ -29,6 +29,19 @@
 
 ### 路由表具体怎么配？
 
+![手机和笔记本同属第 1 组，共用表 12001 和 cwan001。台式机属于第 2 组，使用表 12002 和 cwan002。两个出口都经 eth1 接入校园网。](docs/images/device-route-tables.png)
+
+假设手机 `192.168.20.101` 纳管了笔记本 `192.168.20.102`，台式机 `192.168.20.103` 则独立登录。三台设备都把外网流量交给同一个网关 `192.168.20.1`。OpenWrt 根据设备的 MAC 和当前 IP 找到所属组，再按组选择路由表。手机和笔记本查同一张表 `12001`，默认路由指向 `cwan001`。台式机查表 `12002`，默认路由指向 `cwan002`。这些表都在同一台 OpenWrt 内，表号只用于标识一组路由。128 是可用 WAN 槽位的上限，逻辑出口按需创建。
+
+![同一部手机从 eth0 接入 br-lan。关闭 Clash 时查表 12001；开启后先查表 12129 进入 cgt001，Mihomo 的新连接经 veth 返回，再查表 12001。两种路径都从 cwan001 经 eth1 出站。](docs/images/phone-routing.png)
+
+顺着手机访问网站的路径看，**表 `12001` 的默认出口是本组校园网接口 `cwan001`，表 `12129` 的默认出口是本组 TUN 接口 `cgt001`**。关闭 Clash 时只需前一张组表。开启后，策略规则让手机的普通上网流量先查表 `12129`，经 TUN 交给 Mihomo。Mihomo 再建立到网站或代理节点的新连接，经一对虚拟以太网接口（veth）回到 OpenWrt，由表 `12001` 选中原来的校园网出口。
+
+图中的 `eth0` 和 `eth1` 是 BitWebRouter 虚拟机看到的两张网卡。接交换机的线插在 ESXi 宿主机的 `vmnic0`，经虚拟交换机接到 `eth0`，它是 LAN 网桥 `br-lan` 的成员。另一侧的 `cwan001` 和 `cwan002` 都建在 `eth1` 上，经 ESXi 的 `wan_conn` 端口组共用 `vmnic1` 上的校园网线。[ESXi 接线与接口对应关系](sites/BitWebRouter/README.md)
+
+<details>
+<summary>查看表号和标记的计算方式、实际路由示例与查表命令</summary>
+
 以下按 **0.5.0 的默认配置**说明。`s` 是正在使用的 WAN 槽号，取值为 1 至 128。路由表号与规则优先级分别编号，`ip rule` 的优先级数值越小越先匹配。[默认参数](gateway/config.go) · [直连路由安装](gateway/linux.go) · [代理路由安装](gateway/proxy_runtime.go)
 
 | 项目 | 计算方式 | 第 1 组 | 第 2 组 |
@@ -61,6 +74,8 @@ ip -4 rule show
 ip -4 route show table 12001
 ip -4 route get 202.69.4.32 mark 0x01000000
 ```
+
+</details>
 
 ### 开启 Clash 后，为什么要选两次路？
 
