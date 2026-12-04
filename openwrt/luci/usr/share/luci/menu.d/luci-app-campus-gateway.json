@@ -1,0 +1,8 @@
+{
+	"admin/services/campus-gateway": {
+		"title": "校园网关",
+		"order": 60,
+		"action": { "type": "view", "path": "campus-gateway/status" },
+		"depends": { "acl": ["luci-app-campus-gateway"] }
+	}
+}

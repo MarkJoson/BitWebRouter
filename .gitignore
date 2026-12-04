@@ -1,0 +1,6 @@
+/build/
+/dist/
+/*.apk
+/*.iso
+/.aws/
+__pycache__/

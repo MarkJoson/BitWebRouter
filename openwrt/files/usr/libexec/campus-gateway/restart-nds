@@ -1,0 +1,8 @@
+#!/bin/sh
+# This hook runs only inside the controller-owned openNDS mount namespace.
+[ "$1" = restart ] || exit 1
+case "$CAMPUS_OPENNDS_PID" in ''|*[!0-9]*) exit 1 ;; esac
+worker="/proc/$CAMPUS_OPENNDS_PID"
+[ "$worker/ns/mnt" -ef /proc/self/ns/mnt ] || exit 0
+[ "$(cat "$worker/comm" 2>/dev/null)" = opennds ] || exit 0
+kill -TERM "$CAMPUS_OPENNDS_PID"

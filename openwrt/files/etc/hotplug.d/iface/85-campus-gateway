@@ -1,0 +1,4 @@
+#!/bin/sh
+case "$ACTION" in
+	ifup|ifdown|ifupdate|add|remove|update) /usr/libexec/campus-gateway/wake-controller ;;
+esac

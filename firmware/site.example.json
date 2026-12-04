@@ -1,0 +1,20 @@
+{
+  "enabled": false,
+  "deployment_mode": "trusted-lab-only",
+  "esxi": {
+    "virtual_hardware_version": 14,
+    "firmware": "uefi",
+    "secure_boot": false,
+    "storage_controller": "pvscsi",
+    "nic_type": "vmxnet3"
+  },
+  "interfaces": {
+    "lan": {"port_group": null, "vm_nic_mac": null, "guest_device": null, "ipv4_cidr": "192.168.30.2/24"},
+    "wan_parent": {"port_group": null, "vm_nic_mac": null, "guest_device": null}
+  },
+  "campus_provider": "unconfigured",
+  "campus_portal_url": null,
+  "campus_portal_allowlist": [],
+  "ap_controller": "unmanaged",
+  "ac_management_address": null
+}

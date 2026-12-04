@@ -1,0 +1,7 @@
+{
+	"luci-app-campus-gateway": {
+		"description": "校园网关管理",
+		"read": { "ubus": { "campus-gateway": ["status"] } },
+		"write": { "ubus": { "campus-gateway": ["disconnect", "claim_accept", "claim_reject", "maintenance_set", "maintenance_remove"] } }
+	}
+}

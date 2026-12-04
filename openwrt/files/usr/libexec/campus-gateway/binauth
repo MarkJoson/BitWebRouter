@@ -1,0 +1,6 @@
+#!/bin/sh
+/usr/libexec/campus-gateway/wake-controller
+case "$1" in
+	auth_client) printf '%s\n' '0 0 0 0 0' ;;
+esac
+exit 0

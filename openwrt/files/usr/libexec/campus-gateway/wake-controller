@@ -1,0 +1,7 @@
+#!/bin/sh
+pidfile=/var/run/campus-gateway/controller.pid
+[ -r "$pidfile" ] || exit 0
+read -r pid < "$pidfile"
+case "$pid" in ''|*[!0-9]*) exit 0 ;; esac
+[ "$(readlink "/proc/$pid/exe")" = /usr/sbin/campus-gatewayd ] || exit 0
+kill -HUP "$pid" 2>/dev/null || true

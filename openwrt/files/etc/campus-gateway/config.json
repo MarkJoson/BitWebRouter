@@ -1,0 +1,5 @@
+{
+  "enabled": false,
+  "mode": "trusted-lab-only",
+  "users": "192.168.30.2/24"
+}

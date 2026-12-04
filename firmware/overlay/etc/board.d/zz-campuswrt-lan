@@ -1,0 +1,6 @@
+#!/bin/sh
+
+. /lib/functions/uci-defaults.sh
+board_config_update
+ucidef_set_interface lan ipaddr 192.168.30.2 netmask 255.255.255.0
+board_config_flush

@@ -1,0 +1,28 @@
+{
+  "enabled": false,
+  "mode": "trusted-lab-only",
+  "uplink": "eth1",
+  "users_bridge": "br-lan",
+  "users": "192.168.30.2/24",
+  "portal_host": "gateway.example.invalid",
+  "portal_port": 8443,
+  "tls_cert": "/etc/campus-gateway/tls.crt",
+  "tls_key": "/etc/campus-gateway/tls.key",
+  "fas_key_file": "/etc/campus-gateway/fas.key",
+  "provider": "https",
+  "portal_url": "https://login.example.invalid/",
+  "portal_targets": [
+    {
+      "host": "login.example.invalid",
+      "ip": "198.51.100.10",
+      "port": 443
+    }
+  ],
+  "probe_url": "https://probe.example.invalid/check",
+  "probe_ip": "198.51.100.11",
+  "lease_file": "/tmp/dhcp.leases",
+  "max_wans": 128,
+  "max_pending": 4,
+  "opennds": true,
+  "luci_https_port": 443
+}
