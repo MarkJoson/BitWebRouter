@@ -53,6 +53,10 @@ func checkProfileNode(n *yaml.Node, depth int) error {
 }
 
 func importProfile(value string) (string, error) {
+	return parseProfile(value, "")
+}
+
+func parseProfile(value, sourceURL string) (string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" || len(value) > maxProfile {
 		return "", errors.New("请输入订阅地址或 1 MiB 以内的配置")
@@ -110,6 +114,11 @@ func importProfile(value string) (string, error) {
 			delete(p, "path") // Mihomo derives a private cache filename from the URL.
 			p["size-limit"] = maxProfile * 8
 		}
+	}
+	// A remote node-only subscription should retain its refresh URL and
+	// expose its nodes in a selector. A full profile keeps its own rules.
+	if sourceURL != "" && len(doc) == 1 && doc["proxies"] != nil {
+		return importProfile(sourceURL)
 	}
 	if doc["rules"] == nil {
 		doc["rules"] = []string{"MATCH,DIRECT"}

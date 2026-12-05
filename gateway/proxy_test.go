@@ -99,6 +99,9 @@ func TestUpgradeExistingProxyProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = db.Exec(`CREATE TABLE proxy_profiles(owner TEXT PRIMARY KEY, enabled INTEGER NOT NULL, config TEXT NOT NULL);
+		CREATE TABLE maintenance(mac TEXT PRIMARY KEY, ip TEXT NOT NULL UNIQUE, login INTEGER NOT NULL, valid INTEGER NOT NULL);
+		CREATE UNIQUE INDEX maintenance_login ON maintenance(login) WHERE login=1;
+		INSERT INTO maintenance VALUES('test','192.168.20.8',1,1);
 		INSERT INTO proxy_profiles VALUES ('owner', 1, 'example'); PRAGMA user_version=3;`)
 	db.Close()
 	if err != nil {
@@ -237,11 +240,16 @@ func Test128WANSlots(t *testing.T) {
 		}
 		networks[subnet] = true
 	}
-	if err := s.allocate("another", now); err == nil {
-		t.Fatal("allocated slot 129")
+	held := s.wans["02:00:00:01:00:01"]
+	held.EmptySince = now.Add(-idleGrace)
+	if err := s.setDeadline(held.WAN.Owner, now.Add(retainPeriod).Unix()); err != nil {
+		t.Fatal(err)
 	}
-	c.MaxWANs = 129
-	if c.validate() == nil {
-		t.Fatal("accepted max_wans 129")
+	candidate := device{MAC: "02:11:00:00:00:01", Port: c.UsersBridge}
+	if err := s.allocate(candidate.MAC, now); err == nil || err.Error() != "WAN_CAPACITY_EXCEEDED" {
+		t.Fatal("allocated slot 129", err)
+	}
+	if len(s.wans) != 128 || s.wans[held.WAN.Owner] != held || s.status(candidate).Status != "CAPACITY_FULL" {
+		t.Fatal("capacity status or retained slot lost")
 	}
 }

@@ -140,7 +140,7 @@ campus-gatewayd site
 campus-gatewayd site --apply
 /etc/init.d/campus-gateway start
 for space in a b headless; do
-	ip netns exec "$space" udhcpc -i e0 -q -n -t 4 -T 1 -s /tmp/campus-user-hook
+	ip netns exec "$space" udhcpc -x "hostname:fixture-$space" -i e0 -q -n -t 4 -T 1 -s /tmp/campus-user-hook
 done
 for n in $(seq 1 30); do
 	[ -S /var/run/campus-gateway/portal.sock ] && break

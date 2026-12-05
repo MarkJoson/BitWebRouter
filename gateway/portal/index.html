@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登录状态 · BitWebRouter</title><link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script></head>
+<body>
+<svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="router" viewBox="0 0 24 24"><path d="M5 13V5m14 8V3"/><rect x="2" y="13" width="20" height="7" rx="2"/><path d="M6 16.5h2m7 0h.1m3 0h.1"/></symbol>
+<symbol id="device-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="15" height="12" rx="2"/><path d="M6 20h7m-3-4v4"/><rect x="16" y="9" width="6" height="11" rx="1.5"/></symbol>
+<symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+<symbol id="split" viewBox="0 0 24 24"><path d="M4 18h3c5 0 5-12 10-12h3m-4-4 4 4-4 4M4 6h3c2 0 3 2 4 4m2 5c1 2 3 3 5 3h2m-4-4 4 4-4 4"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="rotate-icon" viewBox="0 0 24 24"><path d="M20 9a8 8 0 1 0 .4 5M20 3v6h-6"/></symbol>
+</defs></svg>
+<header><div class="wrap bar"><div class="brand"><span class="logo"><svg><use href="#router"/></svg></span>BitWebRouter</div>
+<nav aria-label="门户导航"><a aria-current="page" href="/portal">登录状态</a><a id="dashboard" href="/dashboard/">Clash <span aria-hidden="true">↗</span></a></nav></div></header>
+<main class="wrap">
+<div class="title"><div><p class="overline">校园网</p><h1>我的网络</h1></div><span class="badge" id="status" role="status">正在识别设备</span></div>
+<section class="card topology" aria-label="组内设备到校园网的连接拓扑">
+<div class="path">
+<div class="node"><div class="node-head"><svg><use href="#device-icon"/></svg><h2>组内设备</h2></div><ul id="devices"><li>正在读取设备…</li></ul></div>
+<div class="wire" aria-hidden="true"></div>
+<div class="node outlet"><div class="node-head"><svg><use href="#router"/></svg><h2>WAN 出口</h2></div><strong id="exit-ip" class="addr">等待分配</strong><small id="exit-mac" class="mono"></small></div>
+<div class="wire uplink" aria-hidden="true"></div>
+<div class="node"><div class="node-head"><svg><use href="#globe"/></svg><h2>校园网</h2></div><strong id="link">正在检测</strong><small id="link-detail">等待出口状态</small></div>
+</div>
+<div class="auth" id="auth"><div class="auth-buttons"><a class="primary" id="official" hidden>打开校园网登录页 ↗</a><button id="connect" hidden>重新连接</button><button id="check" hidden>检查登录状态</button></div><button id="leave" hidden>退出共享</button></div>
+</section>
+<p id="message" role="alert"></p>
+<div class="settings">
+<section class="card setting" id="proxy" hidden><div class="setting-head"><span class="icon"><svg><use href="#split"/></svg></span><button class="toggle" id="proxy-toggle" role="switch" aria-checked="false" aria-label="启用 Clash"></button></div><h2>Clash 分流</h2><p id="proxy-state"></p></section>
+<section class="card setting" id="retain" hidden><div class="setting-head"><span class="icon"><svg><use href="#clock"/></svg></span><button class="toggle" id="retain-toggle" role="switch" aria-checked="false" aria-label="保留 WAN 30 天"></button></div><h2>保留 WAN 30 天</h2><p id="retain-state"></p></section>
+</div>
+<section class="card manage" id="members" hidden><h2>纳管设备</h2><form id="claim"><label for="target">设备 IP 或 MAC</label><div class="input-row"><input id="target" required maxlength="45" placeholder="如 192.168.20.108" autocomplete="off" spellcheck="false"><button type="submit" class="primary">加入本组</button></div></form><ul id="list"></ul></section>
+<section class="card manage" id="requests" hidden><h2>待确认的纳管请求</h2><ul id="incoming"></ul></section>
+<section class="card reset" id="reset" hidden><div><h2>重置出口</h2><p>全组更换随机 WAN MAC，并向校园网重新申请 IP。</p></div><button id="rotate"><svg><use href="#rotate-icon"/></svg>重置接口</button></section>
+<button id="disconnect" class="text-button" hidden>断开本组校园网</button>
+</main>
+<dialog id="confirm-reset"><h2>更换全组出口？</h2><p>本组所有设备会短暂断网，可能需要重新登录校园网。学校仍可能分配原 IP。设备和 Clash 配置会保留。</p><form method="dialog"><button value="cancel" autofocus>取消</button><button value="rotate" class="primary">确认重置</button></form></dialog>
+</body></html>

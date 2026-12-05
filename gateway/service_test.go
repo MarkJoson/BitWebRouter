@@ -19,7 +19,7 @@ type fakeBackend struct {
 }
 
 func (b *fakeBackend) observe(context.Context) (observations, error) {
-	result := observations{Online: map[string]device{}, Leases: b.o.Leases, Down: b.o.Down, Absent: b.o.Absent}
+	result := observations{Online: map[string]device{}, Leases: b.o.Leases, Down: b.o.Down, Absent: b.o.Absent, Hostnames: b.o.Hostnames, Conflicts: b.o.Conflicts}
 	for mac, d := range b.o.Online {
 		result.Online[mac] = d
 	}
@@ -96,7 +96,7 @@ func connected(t *testing.T, s *service, d device, now time.Time) *runtimeWAN {
 	return w
 }
 
-func TestClaimSwitchAndInvalidate(t *testing.T) {
+func TestClaimSwitchAndAddressChange(t *testing.T) {
 	ctx := t.Context()
 	s, kernel, a, b, h := fixture(t)
 	now := time.Now()
@@ -141,20 +141,10 @@ func TestClaimSwitchAndInvalidate(t *testing.T) {
 	kernel.o.Leases[h.MAC] = h.IP
 	kernel.o.Online[h.MAC] = h
 	s.reconcile(ctx, now.Add(time.Second))
-	stored, err := s.store.load()
-	if err != nil || stored[h.MAC].Valid || s.owner(h) != h.MAC {
-		t.Fatalf("changed pair stayed valid: %v %v", stored[h.MAC], err)
-	}
 	s.reconcile(ctx, now.Add(2*time.Second))
-	if status := s.status(h).Status; status != "CLAIM_REQUIRED" {
-		t.Fatal(status)
-	}
-	if err := s.claimDevice(ctx, a, h.IP.String(), now.Add(2*time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	s.reconcile(ctx, now.Add(3*time.Second))
-	if s.owner(h) != a.MAC {
-		t.Fatal("could not re-adopt current pair")
+	stored, err := s.store.load()
+	if err != nil || !stored[h.MAC].Valid || stored[h.MAC].IP != h.IP || s.owner(h) != a.MAC {
+		t.Fatalf("MAC membership did not follow the new address: %+v %v", stored[h.MAC], err)
 	}
 }
 
@@ -284,7 +274,7 @@ func TestIPReassignmentAndLateProbe(t *testing.T) {
 	k.o.Leases[b.MAC] = b.IP
 	k.o.Online[b.MAC] = b
 	s.reconcile(t.Context(), now.Add(time.Second))
-	if s.bindings[h.MAC].Valid || s.owner(b) != b.MAC {
+	if !s.bindings[h.MAC].Valid || s.owner(b) != b.MAC {
 		t.Fatal("IP reassignment retained its old entitlement")
 	}
 
@@ -358,8 +348,8 @@ func TestRestoreBindingsOnSharedLAN(t *testing.T) {
 		t.Fatal("saved devices did not follow the configured LAN")
 	}
 	member.IP = member.IP.Next()
-	if restarted.owner(member) == a.MAC {
-		t.Fatal("old binding accepted a new IP")
+	if restarted.owner(member) != a.MAC {
+		t.Fatal("new IP lost the MAC binding")
 	}
 }
 
@@ -442,8 +432,9 @@ func TestMemberRestoresGroupAfterIdleReleaseAndRestart(t *testing.T) {
 	kernel.o.Leases[h.MAC] = h.IP
 	kernel.o.Online[h.MAC] = h
 	restored.reconcile(ctx, now)
-	if restored.bindings[h.MAC].Valid || restored.mayLogin(h, fresh) || restored.owner(h) == owner.MAC {
-		t.Fatal("changed identity inherited the remembered group")
+	restored.reconcile(ctx, now.Add(time.Second))
+	if !restored.bindings[h.MAC].Valid || !restored.mayLogin(h, fresh) || restored.owner(h) != owner.MAC {
+		t.Fatal("changing the IP lost the remembered group")
 	}
 }
 
@@ -462,5 +453,76 @@ func TestPortalWorkerExitsOnControllerStop(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("portal worker ignored controller shutdown")
+	}
+}
+
+func TestDHCPAutoAllocationAndExplicitDisconnect(t *testing.T) {
+	s, kernel, a, b, stale := fixture(t)
+	s.cfg.UsersBridge = "br-lan"
+	s.cfg.Users = netip.MustParsePrefix("192.168.20.1/24")
+	s.cfg.MaxPending = 1
+	for _, client := range []device{a, b} {
+		client.Port = s.cfg.UsersBridge
+		kernel.o.Online[client.MAC] = client
+	}
+	delete(kernel.o.Online, stale.MAC) // A lease alone is not proof of presence.
+	now := time.Now()
+	s.reconcile(t.Context(), now)
+	first := s.wans[a.MAC]
+	if len(s.wans) != 1 || first == nil || !first.Created {
+		t.Fatal("verified DHCP device did not automatically obtain the first slot")
+	}
+	first.Status = "AUTH_REQUIRED"
+	first.NextProbe = now.Add(time.Hour)
+	first.WAN.Lease = lease{IP: address("192.0.2.8"), Expires: now.Add(time.Hour)}
+	s.reconcile(t.Context(), now.Add(time.Second))
+	if s.wans[b.MAC] == nil || s.wans[a.MAC] != first || s.wans[stale.MAC] != nil || len(kernel.rules) != 1 || kernel.rules[0].Device.MAC != a.MAC || kernel.rules[0].Active {
+		t.Fatal("pending capacity, DHCP identity or pre-login forwarding incorrect")
+	}
+	if err := s.disconnect(t.Context(), a.MAC); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := newService(s.cfg, s.store, kernel, s.provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored.reconcile(t.Context(), now.Add(2*time.Second))
+	if restored.wans[a.MAC] != nil {
+		t.Fatal("explicit disconnect lost on restart")
+	}
+	ctrl := control{service: restored, ctx: t.Context()}
+	if reply := ctrl.handle(request{Action: "entry", IP: a.IP, Auto: true}, false); reply.Error != "" || restored.wans[a.MAC] != nil {
+		t.Fatal("opening portal overrode disconnect", reply)
+	}
+	delete(kernel.o.Online, a.MAC)
+	kernel.o.Absent = map[string]bool{a.MAC: true}
+	restored.reconcile(t.Context(), now.Add(3*time.Second))
+	if _, ok := restored.wanted[a.MAC]; ok {
+		t.Fatal("offline group still paused")
+	}
+	a.Port = s.cfg.UsersBridge
+	kernel.o.Online[a.MAC] = a
+	restored.cfg.MaxPending = 2
+	restored.reconcile(t.Context(), now.Add(4*time.Second))
+	if w := restored.wans[a.MAC]; w == nil || w.WAN.MAC != first.WAN.MAC {
+		t.Fatal("returning DHCP device lost its WAN identity")
+	}
+}
+
+func TestClaimDHCPDeviceBeforeFirstProbe(t *testing.T) {
+	s, k, owner, target, _ := fixture(t)
+	s.cfg.UsersBridge = "br-lan"
+	owner.Port, target.Port = "br-lan", "br-lan"
+	k.o.Online[owner.MAC], k.o.Online[target.MAC] = owner, target
+	now := time.Now()
+	s.reconcile(t.Context(), now)
+	if s.wans[target.MAC] == nil || s.wans[target.MAC].Status != "ALLOCATING" {
+		t.Fatal("expected automatically preparing target")
+	}
+	if err := s.claimDevice(t.Context(), owner, target.MAC, now); err != nil {
+		t.Fatal(err)
+	}
+	if s.owner(target) != owner.MAC || len(s.claims) != 0 {
+		t.Fatal("automatic reservation alone required target consent")
 	}
 }

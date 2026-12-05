@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / 'build/gateway'
 OUT = ROOT / 'dist/gateway'
 APK = ROOT / 'build/imagebuilder/staging_dir/host/bin/apk'
-VERSION = '0.5.0-r3'
+VERSION = '0.6.0-r1'
 NAME = f'campus-gateway-{VERSION}.apk'
 LUCI = f'luci-app-campus-gateway-{VERSION}.apk'
 
@@ -69,7 +69,15 @@ def install_proxy(files):
             target.parent.mkdir(exist_ok=True, parents=True)
             with target.open('wb') as out:
                 shutil.copyfileobj(archive.extractfile(entry), out)
-    (panel / 'config.js').write_text("window.__METACUBEXD_CONFIG__ = {defaultBackendURL: location.origin + '/clash'};\n")
+    # Keep the native remote-config dialog; send its URL to the group's gateway
+    # so the browser never needs CORS access or a separate subscription form.
+    entry = panel / '_nuxt/wRaCi-60.js'
+    js = entry.read_text()
+    native = 'let t=await(await hM.get(e)).text();await zP().put(`configs`,{searchParams:{force:!0},json:{path:``,payload:t}})'
+    if js.count(native) != 1:
+        raise SystemExit('metacubexd remote-config adapter needs review')
+    entry.write_text(js.replace(native, 'await window.campusRemoteConfig(e)'))
+    shutil.copyfile(ROOT / 'openwrt/panel-config.js', panel / 'config.js')
     for name in ('mihomo.LICENSE', 'panel.LICENSE'):
         shutil.copyfile(cache / name, shared / name)
 

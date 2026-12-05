@@ -1,0 +1,5 @@
+# Claim only HTTP to the LAN gateway before openNDS captures port 80.
+chain cg_luci_http {
+    type nat hook prerouting priority -111; policy accept;
+    iifname "br-lan" ip saddr 192.168.20.0/24 ip daddr 192.168.20.1 tcp dport 80 counter dnat ip to 192.168.20.1:80
+}

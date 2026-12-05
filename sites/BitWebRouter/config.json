@@ -24,6 +24,6 @@
   "max_wans": 128,
   "max_pending": 4,
   "opennds": true,
-  "luci_https_port": 443,
+  "luci_https_port": 80,
   "portal_http": true
 }

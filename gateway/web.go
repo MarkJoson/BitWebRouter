@@ -139,7 +139,7 @@ func (c *control) handle(r request, admin bool) reply {
 			}
 			id, session = c.newSession(d, now, r.Session)
 		}
-		if _, reserved := s.maintenance[d.MAC]; r.Auto && !reserved {
+		if _, reserved := s.maintenance[d.MAC]; r.Auto && !reserved && !s.cfg.sharedLAN() {
 			if err := s.connect(c.ctx, d, now); err != nil {
 				out := fail(err)
 				out.Session, out.CSRF = id, session.CSRF
@@ -159,30 +159,38 @@ func (c *control) handle(r request, admin bool) reply {
 	}
 	switch r.Action {
 	case "status":
-	case "proxy-import", "proxy-enable", "proxy-disable", "proxy-forget":
-		if r.Action == "proxy-import" {
+	case "proxy-import", "proxy-remote", "proxy-enable", "proxy-disable", "proxy-forget":
+		if r.Action == "proxy-import" || r.Action == "proxy-remote" {
 			w := s.wans[d.MAC]
 			if s.owner(d) != d.MAC || w == nil || !w.WAN.Lease.IP.IsValid() {
 				return reply{Error: "WAN_NOT_READY"}
 			}
+			if r.Action == "proxy-remote" && (!w.WAN.proxyEnabled || w.Status != "ACTIVE") {
+				return reply{Error: "WAN_NOT_READY"}
+			}
 			old := w.WAN
 			s.mu.Unlock()
-			value, detail := c.validateImport(r.Value, &old)
+			value, detail := c.validateImport(r.Value, &old, r.Action == "proxy-remote")
 			s.mu.Lock()
 			deviceNow, ok := s.current(r.IP)
-			if !ok || deviceNow != d || s.owner(d) != d.MAC || s.wans[d.MAC] != w || s.sessions[r.Session] != session || !time.Now().Before(session.Expires) {
+			if !ok || deviceNow != d || s.owner(d) != d.MAC || s.wans[d.MAC] != w || w.WAN.Generation != old.Generation || w.WAN.Lease.IP != old.Lease.IP || (r.Action == "proxy-remote" && (!w.WAN.proxyEnabled || w.Status != "ACTIVE")) || s.sessions[r.Session] != session || !time.Now().Before(session.Expires) {
 				return reply{Error: "ACCESS_DENIED"}
 			}
 			if detail != "" {
 				return reply{Error: "INVALID_PROFILE", Detail: detail}
 			}
 			r.Value = value
+			r.Action = "proxy-import"
 		}
 		detail, err := s.changeProxy(c.ctx, d, r.Action, r.Value)
 		if err != nil {
 			out := fail(err)
 			out.Detail = detail
 			return out
+		}
+	case "retention-on", "retention-off", "rotate":
+		if err := s.groupSettings(c.ctx, d, r.Action, r.Value, now); err != nil {
+			return fail(err)
 		}
 	case "connect":
 		if err := s.connect(c.ctx, d, now); err != nil {
@@ -319,7 +327,7 @@ func (c *control) listen(admin bool, gid int) (net.Listener, error) {
 				go func() {
 					defer conn.Close()
 					defer func() { <-slots }()
-					conn.SetDeadline(time.Now().Add(12 * time.Second))
+					conn.SetDeadline(time.Now().Add(19 * time.Second))
 					var req request
 					if json.NewDecoder(io.LimitReader(conn, 8*maxProfile)).Decode(&req) != nil {
 						return
@@ -341,7 +349,7 @@ func call(ctx context.Context, path string, r request) (reply, error) {
 		return reply{}, err
 	}
 	defer s.Close()
-	s.SetDeadline(time.Now().Add(11 * time.Second))
+	s.SetDeadline(time.Now().Add(18 * time.Second))
 	if err := json.NewEncoder(s).Encode(r); err != nil {
 		return reply{}, err
 	}
@@ -351,12 +359,16 @@ func call(ctx context.Context, path string, r request) (reply, error) {
 }
 
 func webHandler(cfg config) http.Handler {
-	origin := cfg.portalOrigin()
+	advertisedOrigin := cfg.portalOrigin(cfg.advertisedPortalHost())
+	namedOrigin := cfg.portalOrigin(cfg.PortalHost)
 	host := net.JoinHostPort(cfg.PortalHost, strconv.Itoa(int(cfg.PortalPort)))
 	cookie := cfg.sessionCookie()
 	actions := map[string]string{
-		"DELETE /api/v1/device/proxy": "proxy-forget",
-		"GET /api/v1/device/status":   "status", "POST /api/v1/device/session": "entry",
+		"POST /api/v1/device/retention": "retention-on", "DELETE /api/v1/device/retention": "retention-off",
+		"POST /api/v1/device/proxy/remote": "proxy-remote",
+		"POST /api/v1/device/rotate":       "rotate",
+		"DELETE /api/v1/device/proxy":      "proxy-forget",
+		"GET /api/v1/device/status":        "status", "POST /api/v1/device/session": "entry",
 		"POST /api/v1/device/connect": "connect", "POST /api/v1/device/disconnect": "disconnect",
 		"POST /api/v1/auth-attempts/check": "check", "POST /api/v1/device/claims": "claim",
 		"POST /api/v1/device/claims/accept": "claim-accept", "POST /api/v1/device/claims/reject": "claim-reject",
@@ -368,16 +380,15 @@ func webHandler(cfg config) http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-		if !strings.EqualFold(r.Host, host) {
-			if cfg.PortalHTTP && r.Host == net.JoinHostPort(cfg.Users.Addr().String(), strconv.Itoa(int(cfg.PortalPort))) && r.Method == "GET" && (r.URL.Path == "/" || r.URL.Path == "/portal") {
-				http.Redirect(w, r, origin+"/portal", http.StatusFound)
-				return
-			}
+		origin := namedOrigin
+		if cfg.PortalHTTP && "http://"+r.Host == advertisedOrigin {
+			origin = advertisedOrigin
+		} else if !strings.EqualFold(r.Host, host) {
 			http.Error(w, "unknown host", 421)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/dashboard/") || strings.HasPrefix(r.URL.Path, "/clash/") {
-			servePanel(w, r, cfg)
+			servePanel(w, r, cfg, origin)
 			return
 		}
 		if r.URL.Path == "/portal" && r.Method == "POST" && r.URL.Query().Get("fas") == "" {
@@ -406,11 +417,15 @@ func webHandler(cfg config) http.Handler {
 			ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 			addr, _ := netip.ParseAddr(ip)
 			result, _ := call(r.Context(), socketPath(cfg, false), request{Action: "capport", IP: addr.Unmap()})
+			portal := advertisedOrigin + "/portal?login=1"
+			if result.Data.Portal != "" {
+				portal = result.Data.Portal
+			}
 			w.Header().Set("Content-Type", "application/captive+json")
 			json.NewEncoder(w).Encode(struct {
 				Captive bool   `json:"captive"`
 				URL     string `json:"user-portal-url"`
-			}{result.Data.Status != "ACTIVE", origin + "/portal"})
+			}{result.Data.Status != "ACTIVE", portal})
 			return
 		}
 		action, ok := actions[r.Method+" "+r.URL.Path]
@@ -439,6 +454,9 @@ func webHandler(cfg config) http.Handler {
 				Auto  bool
 			}
 			limit := 256
+			if action == "proxy-remote" {
+				limit = 4096
+			}
 			bodyLimit := 12000
 			if action == "proxy-import" {
 				limit = maxProfile

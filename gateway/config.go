@@ -231,12 +231,20 @@ func macAddress(s string) (string, bool) {
 	return mac.String(), true
 }
 
-func (c config) portalOrigin() string {
+// Advertise a literal LAN address for HTTP portals, including captive detection.
+func (c config) advertisedPortalHost() string {
+	if c.PortalHTTP {
+		return c.Users.Addr().String()
+	}
+	return c.PortalHost
+}
+
+func (c config) portalOrigin(host string) string {
 	scheme := "https://"
 	if c.PortalHTTP {
 		scheme = "http://"
 	}
-	return scheme + net.JoinHostPort(c.PortalHost, strconv.Itoa(int(c.PortalPort)))
+	return scheme + net.JoinHostPort(host, strconv.Itoa(int(c.PortalPort)))
 }
 
 func (c config) sessionCookie() string {

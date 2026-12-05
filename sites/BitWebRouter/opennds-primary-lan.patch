@@ -1,0 +1,20 @@
+--- a/usr/lib/opennds/libopennds.sh
++++ b/usr/lib/opennds/libopennds.sh
+@@ -1136,6 +1136,17 @@
+ }
+ 
+ check_gw_ip() {
++    # BitWebRouter serves the captive portal on the primary LAN address.
++    if [ "$ifname" = "br-lan" ]; then
++        if ip -o -4 addr show dev "$ifname" | awk '$4 == "192.168.20.1/24" { ok=1 } END { exit !ok }'; then
++            gw_ip=192.168.20.1
++            error_code=0
++        else
++            gw_ip=error
++            error_code=1
++        fi
++        return
++    fi
+ 
+ 	if [ -z "$ifname" ]; then
+ 		gw_ip="error"

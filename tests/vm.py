@@ -39,8 +39,8 @@ def prepare_media(work):
         (fixture / 'capacity.mode').touch()
     if os.environ.get('CAMPUS_STRESS') == '1' or os.environ.get('CAMPUS_CAPACITY') == '1':
         shutil.copyfile(BUILD / 'gateway/stress.test', fixture / 'stress.test')
-    shutil.copyfile(ARTIFACTS / 'gateway/campus-gateway-0.5.0-r3.apk', fixture / 'gateway.apk')
-    shutil.copyfile(ARTIFACTS / 'gateway/luci-app-campus-gateway-0.5.0-r3.apk', fixture / 'luci.apk')
+    shutil.copyfile(ARTIFACTS / 'gateway/campus-gateway-0.6.0-r1.apk', fixture / 'gateway.apk')
+    shutil.copyfile(ARTIFACTS / 'gateway/luci-app-campus-gateway-0.6.0-r1.apk', fixture / 'luci.apk')
     shutil.copyfile(ARTIFACTS / 'gateway/campus-gateway-lab.pem', fixture / 'package-key.pem')
     run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
          '-subj', '/CN=Campus Gateway integration fixture',

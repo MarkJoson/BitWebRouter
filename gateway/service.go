@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -34,7 +35,22 @@ type claim struct {
 	Approval string    `json:"approval"`
 }
 
+type groupDevice struct {
+	Hostname string `json:"hostname,omitempty"`
+	MAC      string `json:"mac"`
+	IP       string `json:"ip,omitempty"`
+	Online   bool   `json:"online"`
+}
+
 type response struct {
+	Devices      []groupDevice `json:"devices,omitempty"`
+	ExitMAC      string        `json:"exit_mac,omitempty"`
+	ExitIP       string        `json:"exit_ip,omitempty"`
+	ProbeUnknown bool          `json:"probe_unknown,omitempty"`
+	ProxyEnabled bool          `json:"proxy_enabled"`
+	Retained     bool          `json:"retained"`
+	Deadline     int64         `json:"retain_until,omitempty"`
+
 	Maintenance bool      `json:"maintenance,omitempty"`
 	Proxy       string    `json:"proxy,omitempty"`
 	Device      *device   `json:"device,omitempty"`
@@ -60,6 +76,7 @@ type health struct {
 }
 
 type service struct {
+	retention   map[string]int64
 	maintenance map[string]maintenanceDevice
 	profiles    map[string]proxyProfile
 	ndsInode    uint64
@@ -98,8 +115,10 @@ func newService(c config, db *store, system backend, p campusProvider) (*service
 			b.Port = c.UsersBridge
 			bs[mac] = b
 		}
-		for mac := range want {
-			want[mac] = c.UsersBridge
+		for mac, port := range want {
+			if port != "" {
+				want[mac] = c.UsersBridge
+			}
 		}
 	}
 	profiles, err := db.proxyProfiles()
@@ -113,16 +132,20 @@ func newService(c config, db *store, system backend, p campusProvider) (*service
 	if sys, ok := system.(linux); ok && sys.lan != nil {
 		sys.lan.maintenance = maintenance
 	}
-	return &service{maintenance: maintenance, profiles: profiles, cfg: c, store: db, backend: system, provider: p, bindings: bs, wanted: want,
+	holds, err := db.retentionSettings()
+	if err != nil {
+		return nil, err
+	}
+	return &service{retention: holds, maintenance: maintenance, profiles: profiles, cfg: c, store: db, backend: system, provider: p, bindings: bs, wanted: want,
 		ndsGrants: map[device]time.Time{}, ndsPending: map[device]bool{}, wans: map[string]*runtimeWAN{}, claims: map[string]claim{}, sessions: map[string]webSession{}, last: map[string]device{},
 		obs: observations{Online: map[string]device{}, Leases: map[string]netip.Addr{}, Down: map[string]bool{}}}, nil
 }
 
 func (s *service) owner(d device) string {
-	if m, ok := s.maintenance[d.MAC]; ok && m.Valid && m.IP == d.IP {
+	if m, ok := s.maintenance[d.MAC]; ok && m.Valid {
 		return maintenanceOwner
 	}
-	if b, ok := s.bindings[d.MAC]; ok && b.Valid && b.IP == d.IP && b.Port == d.Port {
+	if b, ok := s.bindings[d.MAC]; ok && b.Valid {
 		return b.Owner
 	}
 	return d.MAC
@@ -140,12 +163,26 @@ func (s *service) current(ip netip.Addr) (device, bool) {
 func (s *service) status(d device) response {
 	result := response{Device: &d, Status: "DISCONNECTED"}
 	owner := s.owner(d)
+	if _, remembered := s.wanted[owner]; !remembered && s.cfg.sharedLAN() && s.cfg.UsersBridge == d.Port {
+		result.Status = "WAITING"
+	}
+	result.Deadline, result.Retained = s.retention[owner]
+	result.Devices = s.groupDevices(owner)
 	result.Shared = owner != d.MAC
+	result.ProxyEnabled = s.profiles[owner].Enabled
+	if result.Status == "WAITING" && len(s.wans) >= s.cfg.MaxWANs {
+		result.Status = "CAPACITY_FULL"
+	}
 	result.Maintenance = owner == maintenanceOwner
 	if b, ok := s.bindings[d.MAC]; ok && !b.Valid {
 		result.Status = "CLAIM_REQUIRED"
 	}
 	if w := s.wans[owner]; w != nil {
+		result.ProbeUnknown = w.Unknown > 0
+		result.ExitMAC = w.WAN.MAC
+		if w.WAN.Lease.IP.IsValid() {
+			result.ExitIP = w.WAN.Lease.IP.String()
+		}
 		result.Status = w.Status
 		if result.Status == "ACTIVE" && !s.ndsGrant(d, time.Now()) {
 			result.Status = "CHECKING"
@@ -166,8 +203,12 @@ func (s *service) status(d device) response {
 				} else {
 					result.Proxy = "off"
 				}
-			case !w.WAN.proxy.alive():
+			case w.Status != "ACTIVE":
 				result.Proxy = "waiting"
+			case !w.WAN.proxy.alive() && !w.proxyRetry.IsZero():
+				result.Proxy = "error"
+			case !w.WAN.proxy.alive():
+				result.Proxy = "starting"
 			default:
 				if w.WAN.proxy.ready.Load() {
 					result.Proxy = "running"
@@ -229,7 +270,7 @@ func (s *service) connect(ctx context.Context, d device, now time.Time) error {
 			return err
 		}
 	}
-	if _, wanted := s.wanted[owner]; !wanted && port != "" {
+	if port != "" && s.wanted[owner] != port {
 		if err := s.store.want(owner, port); err != nil {
 			if w == nil {
 				delete(s.wans, owner)
@@ -275,10 +316,15 @@ func (s *service) allocate(owner string, now time.Time) error {
 }
 
 func (s *service) disconnect(ctx context.Context, owner string) error {
+	if _, keep := s.retention[owner]; keep {
+		if err := s.setDeadline(owner, 0); err != nil {
+			return err
+		}
+	}
 	if err := s.store.want(owner, ""); err != nil {
 		return err
 	}
-	delete(s.wanted, owner)
+	s.wanted[owner] = "" // Keep an explicit disconnect in effect while the group remains online.
 	if w := s.wans[owner]; w != nil {
 		w.Status = "RELEASING"
 		if err := s.refresh(ctx, time.Now()); err != nil {
@@ -338,7 +384,8 @@ func (s *service) claimDevice(ctx context.Context, from device, selector string,
 		return errors.New("DEVICE_CAPACITY_EXCEEDED")
 	}
 	cl := claim{ID: randomID(), Owner: from.MAC, Target: target, Expires: now.Add(claimTTL)}
-	if w := s.wans[target.MAC]; w != nil && w.Status != "RELEASING" {
+	if w := s.wans[target.MAC]; w != nil && w.Status != "RELEASING" &&
+		(!s.cfg.sharedLAN() || s.wanted[target.MAC] != "" || w.Status == "ACTIVE" || s.profiles[target.MAC].Config != "") {
 		cl.Approval = "target"
 	} else if !s.cfg.sharedLAN() && !s.cfg.UserPorts[target.Port] {
 		cl.Approval = "admin"
@@ -400,6 +447,7 @@ func (s *service) adopt(ctx context.Context, cl claim, now time.Time) error {
 	}
 	s.bindings[t.MAC] = b
 	delete(s.wanted, t.MAC)
+	delete(s.retention, t.MAC)
 	s.store.audit("claim", "accepted")
 	return nil
 }
@@ -439,7 +487,7 @@ func (s *service) refreshWithout(ctx context.Context, now time.Time, withheldMAC
 	for _, d := range s.obs.Online {
 		// An old pair awaiting conntrack cleanup may reach the portal but cannot be forwarded.
 		devices = append(devices, d)
-		if m, ok := s.maintenance[d.MAC]; ok && (!m.Valid || m.IP != d.IP) {
+		if m, ok := s.maintenance[d.MAC]; ok && !m.Valid {
 			continue
 		}
 		if !ndsReady || d.MAC == withheldMAC {
@@ -449,7 +497,7 @@ func (s *service) refreshWithout(ctx context.Context, now time.Time, withheldMAC
 			continue
 		}
 		owner := s.owner(d)
-		if owner == d.MAC && s.wanted[owner] != d.Port {
+		if owner == d.MAC && s.ownerPort(owner) != d.Port {
 			continue
 		}
 		w := s.wans[owner]
@@ -491,19 +539,8 @@ func (s *service) reconcile(ctx context.Context, now time.Time) {
 		return
 	}
 	s.obs = o
-	for mac, m := range s.maintenance {
-		if m.Valid && (o.Conflicts[mac] || (o.Leases[mac].IsValid() && o.Leases[mac] != m.IP)) {
-			delete(o.Online, mac)
-			m.Valid = false
-			if _, err := s.store.db.Exec("UPDATE maintenance SET valid=0 WHERE mac=?", mac); err != nil {
-				log.Printf("persist maintenance conflict: %v", err)
-				s.obs = observations{}
-				s.refresh(ctx, now)
-				return
-			}
-			s.maintenance[mac] = m
-		}
-		if d, ok := o.Online[mac]; ok && (!m.Valid || d.IP != m.IP) {
+	for mac := range o.Conflicts {
+		if o.Conflicts[mac] {
 			delete(o.Online, mac)
 		}
 	}
@@ -522,50 +559,50 @@ func (s *service) reconcile(ctx context.Context, now time.Time) {
 			}
 		}
 	}
-	byIP := map[netip.Addr]string{}
-	for mac, ip := range o.Leases {
-		byIP[ip] = mac
-	}
-	var invalid []binding
-	for _, b := range s.bindings {
-		d, online := o.Online[b.MAC]
-		if b.Valid && (o.Conflicts[b.MAC] || (o.Leases[b.MAC].IsValid() && o.Leases[b.MAC] != b.IP) ||
-			(byIP[b.IP] != "" && byIP[b.IP] != b.MAC) || (online && d.Port != b.Port)) {
-			old := device{MAC: b.MAC, IP: b.IP, Port: b.Port}
-			s.last[b.MAC] = old
-			if d.IP.IsValid() {
-				delete(s.obs.Online, b.MAC)
-			}
-			b.Valid = false
-			invalid = append(invalid, b)
-		}
-	}
+	// Withdraw both sides of an address move before clearing the old conntrack tuple.
 	var stale []device
 	for mac, old := range s.last {
-		d := o.Online[mac]
-		if d != old {
+		if o.Online[mac] != old {
 			stale = append(stale, old)
 			delete(s.ndsGrants, old)
-			delete(s.obs.Online, mac)
 		}
 	}
-	if len(invalid) > 0 || len(stale) > 0 {
+	if len(stale) != 0 {
+		withdraw := map[netip.Addr]bool{}
+		for _, old := range stale {
+			delete(o.Online, old.MAC)
+			withdraw[old.IP] = true
+		}
+		for mac, d := range o.Online {
+			if withdraw[d.IP] {
+				delete(o.Online, mac)
+			}
+		}
 		if err := s.refresh(ctx, now); err != nil {
-			log.Printf("revoke stale policy: %v", err)
 			return
 		}
-	}
-	for _, b := range invalid {
-		if err := s.store.save(b); err != nil {
-			log.Printf("persist invalid binding: %v", err)
-			continue
+		for _, old := range stale {
+			if err := s.backend.revoke(ctx, old); err == nil {
+				delete(s.last, old.MAC)
+			}
 		}
-		s.bindings[b.MAC] = b
-		s.store.audit("lease-change", "binding invalidated")
 	}
-	for _, d := range stale {
-		if err := s.backend.revoke(ctx, d); err == nil {
-			delete(s.last, d.MAC)
+	for mac, d := range o.Online {
+		if b, ok := s.bindings[mac]; ok && b.Valid && (b.IP != d.IP || b.Port != d.Port) {
+			b.IP, b.Port = d.IP, d.Port
+			if err := s.store.save(b); err != nil {
+				delete(o.Online, mac)
+				continue
+			}
+			s.bindings[mac] = b
+		}
+		if m, ok := s.maintenance[mac]; ok && m.Valid && m.IP != d.IP {
+			if _, err := s.store.db.Exec("UPDATE maintenance SET ip=? WHERE mac=?", d.IP.String(), mac); err != nil {
+				delete(o.Online, mac)
+				continue
+			}
+			m.IP = d.IP
+			s.maintenance[mac] = m
 		}
 	}
 	for _, d := range s.obs.Online {
@@ -584,9 +621,42 @@ func (s *service) reconcile(ctx context.Context, now time.Time) {
 	if s.wans[maintenanceOwner] == nil && s.online(maintenanceOwner, "") {
 		s.allocate(maintenanceOwner, now)
 	}
+	for owner, until := range s.retention {
+		if s.wans[owner] == nil && until > now.Unix() {
+			s.allocate(owner, now)
+		}
+	}
 	for owner, port := range s.wanted {
+		if port == "" {
+			if !s.obs.NoLeaseFile && s.allOffline(owner) {
+				if _, err := s.store.db.Exec("DELETE FROM wanted WHERE mac=?", owner); err == nil {
+					delete(s.wanted, owner)
+				}
+			}
+			continue
+		}
 		if s.wans[owner] == nil && s.online(owner, port) {
 			s.allocate(owner, now)
+		}
+	}
+	// Prepare a new personal WAN from verified DHCP presence, without a portal session.
+	if s.cfg.sharedLAN() {
+		for _, mac := range slices.Sorted(maps.Keys(s.obs.Online)) {
+			d := s.obs.Online[mac]
+			if d.Port != s.cfg.UsersBridge || s.obs.Leases[mac] != d.IP || s.obs.Conflicts[mac] {
+				continue
+			}
+			owner := s.owner(d)
+			if _, registered := s.wanted[owner]; registered || owner == maintenanceOwner || s.wans[owner] != nil {
+				continue
+			}
+			if err := s.allocate(owner, now); err != nil {
+				if err.Error() != "WAN_PENDING_CAPACITY_EXCEEDED" && err.Error() != "WAN_CAPACITY_EXCEEDED" {
+					log.Printf("prepare DHCP WAN: %v", err)
+					continue
+				}
+				break
+			}
 		}
 	}
 	for owner, w := range s.wans {
@@ -596,13 +666,26 @@ func (s *service) reconcile(ctx context.Context, now time.Time) {
 			}
 			continue
 		}
-		if s.online(owner, s.wanted[owner]) {
+		if s.online(owner, s.ownerPort(owner)) {
 			w.EmptySince = time.Time{}
 		} else if s.allOffline(owner) {
 			if w.EmptySince.IsZero() {
 				w.EmptySince = now
 			}
-			if !now.Before(w.EmptySince.Add(idleGrace)) {
+			deadline, retained := s.retention[owner]
+			release := !now.Before(w.EmptySince.Add(idleGrace))
+			if retained && deadline > 0 {
+				release = now.Unix() >= deadline
+			}
+			if retained && w.Status == "AUTH_REQUIRED" {
+				release = true
+			}
+			if release {
+				if retained && deadline != 0 {
+					if err := s.setDeadline(owner, 0); err != nil {
+						continue
+					}
+				}
 				w.Status = "RELEASING"
 				if s.refresh(ctx, now) == nil {
 					s.retire(ctx, owner, w)
@@ -622,6 +705,16 @@ func (s *service) reconcile(ctx context.Context, now time.Time) {
 	if err := s.refresh(ctx, now); err != nil {
 		log.Printf("policy reconcile: %v", err)
 	}
+}
+
+func (s *service) ownerPort(owner string) string {
+	if port, known := s.wanted[owner]; known {
+		return port
+	}
+	if s.cfg.sharedLAN() {
+		return s.cfg.UsersBridge
+	}
+	return ""
 }
 
 func (s *service) online(owner, port string) bool {
@@ -652,7 +745,13 @@ func (s *service) allOffline(owner string) bool {
 	if s.obs.NoLeaseFile {
 		return false
 	}
-	if s.wanted[owner] != "" && !offline(owner, s.wanted[owner]) {
+	port := s.wanted[owner]
+	if s.cfg.sharedLAN() && !s.bindings[owner].Valid {
+		if _, maintained := s.maintenance[owner]; !maintained {
+			port = s.cfg.UsersBridge
+		}
+	}
+	if port != "" && !offline(owner, port) {
 		return false
 	}
 	for _, b := range s.bindings {
@@ -756,6 +855,20 @@ func (s *service) probe(ctx context.Context, w *runtimeWAN, now time.Time) {
 		previousStatus := w.Status
 		switch result {
 		case verified:
+			if _, keep := s.retention[candidate.Owner]; keep && s.online(candidate.Owner, s.ownerPort(candidate.Owner)) {
+				if err := s.setDeadline(candidate.Owner, now.Add(retainPeriod).Unix()); err != nil {
+					log.Printf("save WAN retention: %v", err)
+				}
+			}
+			// An authenticated personal WAN keeps its claim protection across later
+			// probe failures and restarts, even if nobody opened the local portal.
+			if _, remembered := s.wanted[candidate.Owner]; !remembered && s.cfg.sharedLAN() && candidate.Owner != maintenanceOwner && w.EmptySince.IsZero() {
+				if err := s.store.want(candidate.Owner, s.cfg.UsersBridge); err != nil {
+					log.Printf("save authenticated group: %v", err)
+					return
+				}
+				s.wanted[candidate.Owner] = s.cfg.UsersBridge
+			}
 			w.Status = "ACTIVE"
 			w.Unknown = 0
 		case required:

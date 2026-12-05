@@ -45,18 +45,20 @@ func TestMaintenanceMembershipAndRecovery(t *testing.T) {
 	k.o.Online[a.MAC] = changed
 	k.o.Leases[a.MAC] = changed.IP
 	s.reconcile(ctx, now)
+	s.reconcile(ctx, now.Add(time.Second))
 	reloaded, err := newService(s.cfg, s.store, k, s.provider)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reloaded.maintenance[a.MAC].Valid || !reloaded.maintenance[b.MAC].Login {
+	if !reloaded.maintenance[a.MAC].Valid || reloaded.maintenance[a.MAC].IP != changed.IP || !reloaded.maintenance[b.MAC].Login {
 		t.Fatal("invalidation or login selection lost on restart")
 	}
 	k.o.Online[a.MAC] = a
 	k.o.Leases[a.MAC] = a.IP
 	s.reconcile(ctx, now)
-	if _, ok := s.current(a.IP); ok {
-		t.Fatal("changing back restored an invalid registration")
+	s.reconcile(ctx, now.Add(time.Second))
+	if _, ok := s.current(a.IP); !ok {
+		t.Fatal("original MAC did not retain registration")
 	}
 	apply(a, false)
 	s.reconcile(ctx, now)
@@ -86,5 +88,25 @@ func TestMaintenanceMembershipAndRecovery(t *testing.T) {
 	s.reconcile(ctx, now.Add(idleGrace))
 	if s.wans[maintenanceOwner] != nil || len(s.maintenance) != 2 {
 		t.Fatal("idle group release dropped registration or kept WAN")
+	}
+}
+
+func TestOfflineMaintenanceAddressCanBeReassigned(t *testing.T) {
+	s, _, old, newDevice, _ := fixture(t)
+	s.cfg.Users = netip.MustParsePrefix("192.168.20.1/24")
+	if err := s.editMaintenance(t.Context(), "maintenance_set", request{IP: old.IP, Value: old.MAC, Login: true}); err != nil {
+		t.Fatal(err)
+	}
+	delete(s.obs.Online, old.MAC)
+	newDevice.IP = old.IP
+	s.obs.Online[newDevice.MAC] = newDevice
+	if s.owner(newDevice) == maintenanceOwner || s.maintenanceLogin(newDevice) {
+		t.Fatal("old IP transferred the role")
+	}
+	if err := s.editMaintenance(t.Context(), "maintenance_set", request{IP: old.IP, Value: newDevice.MAC}); err != nil {
+		t.Fatal(err)
+	}
+	if !s.maintenance[old.MAC].Login || s.maintenance[newDevice.MAC].Login {
+		t.Fatal("enrolling a reused IP transferred the login role")
 	}
 }

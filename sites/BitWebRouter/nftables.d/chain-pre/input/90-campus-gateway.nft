@@ -1,10 +1,10 @@
 iifname "cgp*" ct direction reply ct state established meta l4proto { tcp, udp } th sport 1053 accept
 iifname "cgp*" drop
 iifname "cgt*" drop
-iifname != "br-lan" ip daddr 192.168.20.1 tcp dport 443 drop
+iifname != "br-lan" ip daddr 192.168.20.1 tcp dport 80 drop
 iifname "br-lan" udp sport 68 udp dport 67 accept
 iifname "br-lan" ip daddr 192.168.20.1 udp dport 53 accept
-iifname "br-lan" ip daddr 192.168.20.1 tcp dport { 53, 2050, 8080, 443 } accept
+iifname "br-lan" ip daddr 192.168.20.1 tcp dport { 53, 2050, 8080, 80 } accept
 iifname "br-lan" drop
 iifname "cwan*" udp sport 67 udp dport 68 accept
 iifname "cwan*" ct state { established, related } accept

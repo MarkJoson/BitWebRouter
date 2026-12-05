@@ -16,6 +16,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 type device struct {
@@ -25,6 +27,7 @@ type device struct {
 }
 
 type observations struct {
+	Hostnames   map[string]string // Optional DHCP display names, keyed by MAC.
 	NoLeaseFile bool
 	Online      map[string]device
 	Leases      map[string]netip.Addr
@@ -120,56 +123,9 @@ func (l linux) observe(ctx context.Context) (observations, error) {
 	if err != nil && !o.NoLeaseFile {
 		return o, err
 	}
-	byIP := map[netip.Addr]string{}
-	badIPs := map[netip.Addr]bool{}
-	badMACs := map[string]bool{}
-	for line := range strings.SplitSeq(string(content), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 3 {
-			continue
-		}
-		expiry, expiryErr := strconv.ParseInt(fields[0], 10, 64)
-		mac, valid := macAddress(fields[1])
-		ip, err := netip.ParseAddr(fields[2])
-		if !valid || err != nil || expiryErr != nil || (expiry != 0 && expiry <= time.Now().Unix()) || !l.c.Users.Contains(ip) || ip == l.c.Users.Addr() {
-			continue
-		}
-		if old, found := byIP[ip]; found && old != mac {
-			badIPs[ip] = true
-			badMACs[old] = true
-			badMACs[mac] = true
-			continue
-		}
-		if old, found := o.Leases[mac]; found && old != ip {
-			badMACs[mac] = true
-			badIPs[ip], badIPs[old] = true, true
-			continue
-		}
-		o.Leases[mac] = ip
-		byIP[ip] = mac
-	}
+	badIPs := o.readLeases(content, l.c.Users, time.Now())
 	if l.lan != nil {
-		o.Conflicts = map[string]bool{}
-		for mac, m := range l.lan.maintenance {
-			if !m.Valid || !l.c.Users.Contains(m.IP) {
-				continue
-			}
-			if badMACs[mac] || badIPs[m.IP] || (byIP[m.IP] != "" && byIP[m.IP] != mac) || (o.Leases[mac].IsValid() && o.Leases[mac] != m.IP) {
-				o.Conflicts[mac] = true
-				badIPs[m.IP] = true
-				badMACs[mac] = true
-				continue
-			}
-			o.Leases[mac] = m.IP
-		}
-	}
-	for mac, ip := range o.Leases {
-		if badIPs[ip] || badMACs[mac] {
-			delete(o.Leases, mac)
-		}
-	}
-	if l.lan != nil {
-		err := l.lan.observe(&o, time.Now())
+		err := l.lan.observe(&o, badIPs, time.Now())
 		if err == nil && l.c.NDS {
 			err = writeNDSPairs(filepath.Join(l.c.RunDir, "nds-pairs"), o)
 		}
@@ -207,6 +163,52 @@ func (l linux) observe(ctx context.Context) (observations, error) {
 		delete(o.Online, mac)
 	}
 	return o, nil
+}
+
+func (o *observations) readLeases(content []byte, users netip.Prefix, now time.Time) map[netip.Addr]bool {
+	o.Hostnames = map[string]string{}
+	byIP := map[netip.Addr]string{}
+	badIPs := map[netip.Addr]bool{}
+	badMACs := map[string]bool{}
+	for line := range strings.SplitSeq(string(content), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 3 {
+			continue
+		}
+		expiry, expiryErr := strconv.ParseInt(fields[0], 10, 64)
+		mac, valid := macAddress(fields[1])
+		ip, err := netip.ParseAddr(fields[2])
+		if !valid || err != nil || expiryErr != nil || (expiry != 0 && expiry <= now.Unix()) || !users.Contains(ip) || ip == users.Addr() {
+			continue
+		}
+		if old, found := byIP[ip]; found && old != mac {
+			badIPs[ip] = true
+			badMACs[old] = true
+			badMACs[mac] = true
+			continue
+		}
+		if old, found := o.Leases[mac]; found && old != ip {
+			badMACs[mac] = true
+			badIPs[ip], badIPs[old] = true, true
+			continue
+		}
+		o.Leases[mac] = ip
+		byIP[ip] = mac
+		if len(fields) >= 4 && fields[3] != "*" && len(fields[3]) <= 253 && utf8.ValidString(fields[3]) {
+			name := fields[3]
+			if !strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) {
+				o.Hostnames[mac] = name
+			}
+		}
+	}
+	o.Conflicts = badMACs
+	for mac, ip := range o.Leases {
+		if badIPs[ip] || badMACs[mac] {
+			delete(o.Leases, mac)
+			delete(o.Hostnames, mac)
+		}
+	}
+	return badIPs
 }
 
 func (l linux) leasePath(w *wan) string {

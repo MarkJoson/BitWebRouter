@@ -73,7 +73,15 @@ if internet headless; then exit 1; fi
 ip netns exec a ping -c 1 -W 1 192.168.30.52
 
 portal a "$PORTAL/portal" >/tmp/cg-page
-grep "当前设备" /tmp/cg-page
+grep -q 'id="exit-ip"' /tmp/cg-page
+
+# No portal session or connect request: a DHCP-only device can reach the school.
+for n in $(seq 1 45); do
+    if curl_ns headless --max-time 3 --resolve login.campus.test:443:198.51.100.10 https://login.campus.test/auth | grep -Fq 'Mock campus'; then break; fi
+    sleep 1
+done
+curl_ns headless --resolve login.campus.test:443:198.51.100.10 https://login.campus.test/auth | grep -F 'Mock campus'
+if internet headless; then exit 1; fi
 
 # Native LuCI and rpcd on the router HTTPS listener.
 LUCI=https://gateway.test
@@ -123,7 +131,7 @@ start b
 wait_state a AUTH_REQUIRED
 wait_state b AUTH_REQUIRED
 if internet a; then exit 1; fi
-if curl_ns headless --max-time 3 --resolve login.campus.test:443:198.51.100.10 https://login.campus.test/auth; then exit 1; fi
+
 login a
 a_attempt=$(status a | jsonfilter -e '@.data.attempt')
 sleep 5
@@ -143,12 +151,32 @@ ip netns exec a nslookup active.campus.test 192.168.30.2 | grep 198.51.100.12
 grep -F "\"ip\":\"$a_wan\",\"service\":\"dns\"" /tmp/campus-mock.log
 grep -m1 -F "$a_wan" /tmp/campus-packets.log
 grep -m1 -F "$b_wan" /tmp/campus-packets.log
-ip -j link show cwan001 | jsonfilter -e '@[0].address' >/tmp/cg-wan1-mac
-ip -j link show cwan002 | jsonfilter -e '@[0].address' >/tmp/cg-wan2-mac
+wan_if() {
+    ip -o -4 addr show | awk -v ip="$1" '$2 ~ /^cwan/ && index($4,ip "/")==1 { split($2,dev,"@"); print dev[1] }'
+}
+a_if=$(wan_if "$a_wan")
+b_if=$(wan_if "$b_wan")
+test -n "$a_if" && test -n "$b_if"
+ip -j link show "$a_if" | jsonfilter -e '@[0].address' >/tmp/cg-wan1-mac
+ip -j link show "$b_if" | jsonfilter -e '@[0].address' >/tmp/cg-wan2-mac
 test "$(cat /tmp/cg-wan1-mac)" != "$(cat /tmp/cg-wan2-mac)"
 grep -m1 "$(cat /tmp/cg-wan1-mac).* $a_wan\." /tmp/campus-packets.log
 grep -m1 "$(cat /tmp/cg-wan2-mac).* $b_wan\." /tmp/campus-packets.log
 test "$(portal a "$PORTAL/capport" | jsonfilter -e '@.captive')" = false
+
+status a | jsonfilter -e '@.data.devices[0].hostname' | grep -qx fixture-a
+action a device/retention '{}'
+test "$(status a | jsonfilter -e '@.data.retained')" = true
+test "$(status a | jsonfilter -e '@.data.retain_until')" -gt "$(date +%s)"
+action a device/retention '{}' DELETE
+start headless
+original_mac=$(status headless | jsonfilter -e '@.data.exit_mac')
+action headless device/rotate "{\"value\":\"$original_mac\"}"
+wait_state headless AUTH_REQUIRED
+next_mac=$(status headless | jsonfilter -e '@.data.exit_mac')
+test -n "$next_mac" && test "$next_mac" != "$original_mac"
+test "$(wait_internet a)" = "$a_wan"
+test "$(wait_internet b)" = "$b_wan"
 
 # Two statically addressed maintenance devices share a separate, automatically allocated WAN.
 denied "$reader" maintenance_set '{"ip":"192.168.30.10","mac":"","login":true}'
@@ -170,15 +198,16 @@ maintenance_wan=$(wait_internet maintlogin)
 test -n "$maintenance_wan" && test "$maintenance_wan" != "$a_wan" && test "$maintenance_wan" != "$b_wan"
 test "$(wait_internet maintpeer)" = "$maintenance_wan"
 if grep -q '192.168.30.2[01] ' /tmp/cg-users.leases; then exit 1; fi
+ip -n maintpeer addr del 192.168.30.11/24 dev e0
+ip -n maintpeer addr add 192.168.30.21/24 dev e0
+ip -n maintpeer route replace default via 192.168.30.2
+ip netns exec maintpeer arping -U -c 2 -I e0 192.168.30.21 || true
+test "$(wait_internet maintpeer)" = "$maintenance_wan"
 ip -n maintpeer link set dev e0 address 02:00:00:00:20:15
-for n in $(seq 1 25); do
-    gateway_rpc "$operator" status '{}' | jsonfilter -e '@.result[1].maintenance[@.mac="02:00:00:00:20:05"].valid' | grep -qx false && break
-    sleep 1
-done
-gateway_rpc "$operator" status '{}' | jsonfilter -e '@.result[1].maintenance[@.mac="02:00:00:00:20:05"].valid' | grep -qx false
-ip -n maintpeer link set dev e0 address 02:00:00:00:20:05
+sleep 18
 if internet maintpeer; then exit 1; fi
-maint_set '{"ip":"192.168.30.11","mac":"02:00:00:00:20:05","login":false}'
+ip -n maintpeer link set dev e0 address 02:00:00:00:20:05
+sleep 16
 test "$(wait_internet maintpeer)" = "$maintenance_wan"
 gateway_rpc "$operator" maintenance_remove '{"mac":"02:00:00:00:20:05"}' | jsonfilter -e '@.result[1].data.status' | grep -qx OK
 if internet maintpeer; then exit 1; fi
@@ -190,8 +219,9 @@ panel() {
 	portal "$space" -b "/tmp/cg-$space.cookie" "$@"
 }
 for space in a b; do
-	action "$space" device/proxy/import "{\"value\":\"https://internet.campus.test/subscription/node-$space\"}"
 	action "$space" device/proxy/enable '{}'
+	for n in $(seq 1 30); do panel "$space" "$PORTAL/clash/version" && break; sleep 1; done
+	action "$space" device/proxy/remote "{\"value\":\"https://internet.campus.test/subscription/node-$space\"}"
 	for n in $(seq 1 35); do
 		panel "$space" "$PORTAL/clash/proxies" >/tmp/cg-proxies-$space && grep -q "node-$space" /tmp/cg-proxies-$space && break
 		sleep 1
@@ -203,7 +233,13 @@ grep -F '"event":"node-b","ip":"'"$b_wan"'","service":"subscription"' /tmp/campu
 if grep -q 'node-b' /tmp/cg-proxies-a; then exit 1; fi
 test "$(wait_internet a)" = 192.0.2.1
 test "$(wait_internet b)" = 192.0.2.1
-ip netns exec a nslookup example.campus.test 192.168.30.2 | grep 198.51.100.12
+# The proxy API and DNS listener can become ready in separate reconciliation cycles.
+for n in $(seq 1 12); do
+    ip netns exec a nslookup example.campus.test 192.168.30.2 > /tmp/cg-proxy-dns 2>&1 || true
+    grep -q '198.51.100.12' /tmp/cg-proxy-dns && break
+    sleep 1
+done
+grep -F '198.51.100.12' /tmp/cg-proxy-dns
 action a device/claims '{"value":"192.168.30.53"}'
 test "$(wait_internet headless)" = 192.0.2.1
 start headless
@@ -223,7 +259,7 @@ panel b -X PUT -H "Origin: $PORTAL" -H 'Content-Type: application/json' -d '{"na
 if panel b -X PUT -H "Origin: $PORTAL" -H 'Content-Type: application/json' -d '{"name":"removed"}' "$PORTAL/clash/proxies/lab-selector"; then exit 1; fi
 if internet b; then exit 1; fi
 test "$(internet a)" = 192.0.2.1
-generation=$(cut -d: -f2 /sys/class/net/cwan001/ifalias)
+generation=$(cut -d: -f2 "/sys/class/net/$a_if/ifalias")
 for path in /proc/[0-9]*/root; do
 	case "$(readlink "$path" || true)" in
 		*/proxy-"$generation"/root) ownerpid=${path%/root}; ownerpid=${ownerpid#/proc/}; break ;;
@@ -248,7 +284,7 @@ grep -q '101 Switching Protocols' /tmp/cg-ws-headers
 action b device/disconnect '{}'
 for n in $(seq 1 8); do kill -0 "$stream" 2>/dev/null || break; sleep 1; done
 if kill -0 "$stream" 2>/dev/null; then exit 1; fi
-test ! -e /sys/class/net/cgt002
+test ! -e "/sys/class/net/cgt${b_if#cwan}"
 if panel b "$PORTAL/clash/connections"; then exit 1; fi
 action a device/members '{"value":"02:00:00:00:20:03"}' DELETE
 action headless device/connect '{}'
@@ -283,6 +319,7 @@ test "$(internet b)" = "$b_wan"
 action a device/disconnect '{}'
 ip -n switch link set port-a down
 start headless
+action headless device/connect '{}'
 wait_state headless AUTH_REQUIRED
 member_attempt=$(status headless | jsonfilter -e '@.data.attempt')
 test -n "$member_attempt" && test "$member_attempt" != "$a_attempt"
@@ -311,29 +348,20 @@ action b device/claims/accept "{\"value\":\"$request\"}"
 sleep 3
 test "$(wait_internet b)" = "$a_wan"
 
-# Authoritative client lease changes revoke the old binding.
+# Move the same MAC to a new lease and verify its original WAN.
 ip -n headless addr del 192.168.30.53/24 dev e0
 ip -n headless addr add 192.168.30.63/24 dev e0
 ip -n headless route replace default via 192.168.30.2
 sed -i 's/192\.168\.30\.53/192.168.30.63/' /tmp/cg-users.leases
-sleep 5
-if internet headless; then exit 1; fi
-status a | grep '"valid":false'
-action a device/claims '{"value":"02:00:00:00:20:03"}'
-sleep 3
 test "$(wait_internet headless)" = "$a_wan"
+status a | jsonfilter -e '@.data.devices[@.mac="02:00:00:00:20:03"].ip' | grep -qx 192.168.30.63
 
-# Changed MAC on the same IP invalidates an adoption even before DHCP updates.
+# A different MAC cannot inherit the original IP's forwarding permission.
 ip -n headless link set e0 address 02:00:00:00:20:13
-for n in $(seq 1 20); do
-	status a | grep -q '"valid":false' && break
-	sleep 1
-done
-status a | grep '"valid":false'
-ip -n headless link set e0 address 02:00:00:00:20:03
-sleep 20
+sleep 17
 if internet headless; then exit 1; fi
-action a device/claims '{"value":"192.168.30.63"}'
+ip -n headless link set e0 address 02:00:00:00:20:03
+sleep 16
 test "$(wait_internet headless)" = "$a_wan"
 
 # Disconnect just one terminal behind the switch. The gateway LAN stays up.
@@ -383,7 +411,10 @@ test "$(pidof opennds)" != "$old_nds"
 test "$(internet a)" = "$a_wan"
 
 # A missing group routing table never falls back to the fixed WAN.
-ip -4 route flush table 12001
+a_if=$(wan_if "$a_wan")
+test -n "$a_if"
+slot=$(echo "${a_if#cwan}" | sed 's/^0*//')
+ip -4 route flush table "$((12000 + slot))"
 if internet a; then exit 1; fi
 /etc/init.d/firewall reload
 if internet a; then exit 1; fi

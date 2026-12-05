@@ -43,7 +43,7 @@ func (st *store) maintenanceDevices() (map[string]maintenanceDevice, error) {
 
 func (s *service) maintenanceLogin(d device) bool {
 	m, ok := s.maintenance[d.MAC]
-	return ok && m.Valid && m.IP == d.IP && m.Login
+	return ok && m.Valid && m.Login
 }
 
 func (s *service) mayLogin(d device, w *runtimeWAN) bool {
@@ -115,11 +115,6 @@ func (s *service) editMaintenance(ctx context.Context, action string, r request)
 		if other, online := s.current(m.IP); online && other.MAC != mac {
 			return errors.New("PAIR_CONFLICT")
 		}
-		for other, entry := range s.maintenance {
-			if other != mac && entry.IP == m.IP {
-				return errors.New("PAIR_CONFLICT")
-			}
-		}
 		// An identical request may be retried while the device is online.
 		if exists && previous == m {
 			return nil
@@ -155,6 +150,9 @@ func (s *service) editMaintenance(ctx context.Context, action string, r request)
 		if _, err = tx.Exec("INSERT INTO maintenance(mac,ip,login,valid) VALUES(?,?,?,1) ON CONFLICT(mac) DO UPDATE SET ip=excluded.ip,login=excluded.login,valid=1", mac, m.IP.String(), m.Login); err != nil {
 			return err
 		}
+		if _, err = tx.Exec("DELETE FROM wan_retention WHERE owner=?", mac); err != nil {
+			return err
+		}
 		if _, err = tx.Exec("DELETE FROM wanted WHERE mac=?", mac); err != nil {
 			return err
 		}
@@ -175,6 +173,7 @@ func (s *service) editMaintenance(ctx context.Context, action string, r request)
 		}
 		s.maintenance[mac] = m
 		delete(s.wanted, mac)
+		delete(s.retention, mac)
 		if w := s.wans[mac]; w != nil {
 			w.Status = "RELEASING"
 		}
@@ -188,6 +187,7 @@ func (s *service) editMaintenance(ctx context.Context, action string, r request)
 	}
 	if system, ok := s.backend.(linux); ok && system.lan != nil {
 		delete(system.lan.probes, mac)
+		delete(system.lan.staticHints, mac)
 	}
 	s.store.audit(action, "ok")
 	return s.refresh(ctx, time.Now())

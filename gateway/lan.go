@@ -25,6 +25,8 @@ type lanProbe struct {
 }
 
 type lanPresence struct {
+	subnet      netip.Prefix
+	staticHints map[string]netip.Addr
 	fd          int
 	link        *net.Interface
 	ip          netip.Addr
@@ -49,12 +51,12 @@ func openLAN(c config) (*lanPresence, error) {
 		unix.Close(fd)
 		return nil, err
 	}
-	return &lanPresence{fd: fd, link: link, ip: c.Users.Addr(), probes: map[string]*lanProbe{}}, nil
+	return &lanPresence{subnet: c.Users, staticHints: map[string]netip.Addr{}, fd: fd, link: link, ip: c.Users.Addr(), probes: map[string]*lanProbe{}}, nil
 }
 
 func (l *lanPresence) close() { unix.Close(l.fd) }
 
-func (l *lanPresence) observe(o *observations, now time.Time) error {
+func (l *lanPresence) observe(o *observations, badIPs map[netip.Addr]bool, now time.Time) error {
 	const interval = 5 * time.Second
 	const timeout = 3 * interval
 	o.Absent = map[string]bool{}
@@ -64,6 +66,18 @@ func (l *lanPresence) observe(o *observations, now time.Time) error {
 	expected := make(map[netip.Addr]string, len(o.Leases))
 	for mac, ip := range o.Leases {
 		expected[ip] = mac
+	}
+	// Two registered static devices can remember the same last IP after a
+	// readdressing. Verify each candidate independently against actual replies.
+	type outstanding struct {
+		mac   string
+		probe *lanProbe
+	}
+	pending := make(map[netip.Addr][]outstanding)
+	for mac, probe := range l.probes {
+		if !probe.sent.IsZero() && now.Sub(probe.sent) < timeout {
+			pending[probe.ip] = append(pending[probe.ip], outstanding{mac, probe})
+		}
 	}
 	var data [64]byte
 	for i := 0; i < 4096; i++ {
@@ -84,22 +98,35 @@ func (l *lanPresence) observe(o *observations, now time.Time) error {
 		}
 		mac := net.HardwareAddr(data[8:14]).String()
 		ip := netip.AddrFrom4([4]byte(data[14:18]))
-		if m, enrolled := l.maintenance[mac]; enrolled && m.Valid && !ip.IsUnspecified() && m.IP != ip {
-			o.Conflicts[mac] = true
+		// Static maintenance devices may announce a new IP. Treat it only as a
+		// probe target until a reply confirms the registered MAC on this LAN.
+		if m, enrolled := l.maintenance[mac]; enrolled && m.Valid && !o.Leases[mac].IsValid() &&
+			l.subnet.Contains(ip) && ip != l.ip && ip != l.subnet.Masked().Addr() && l.subnet.Contains(ip.Next()) {
+			l.staticHints[mac] = ip
 		}
 		if op != 2 || !bytes.Equal(data[18:24], l.link.HardwareAddr) || !bytes.Equal(data[24:28], l.ip.AsSlice()) {
 			continue
 		}
-		leaseMAC := expected[ip]
-		if p := l.probes[leaseMAC]; p != nil && p.ip == ip && !p.sent.IsZero() {
-			if mac != leaseMAC {
-				p.conflict = now
+		for _, target := range pending[ip] {
+			if target.mac == mac {
+				target.probe.seen = now
 			} else {
-				p.seen = now
+				target.probe.conflict = now
 			}
-		} else if p := l.probes[mac]; p != nil && p.ip == ip {
-			p.seen = now
 		}
+	}
+	for mac, m := range l.maintenance {
+		if !m.Valid || o.Conflicts[mac] || o.Leases[mac].IsValid() {
+			continue
+		}
+		ip := l.staticHints[mac]
+		if !ip.IsValid() {
+			ip = m.IP
+		}
+		if badIPs[ip] || (expected[ip] != "" && expected[ip] != mac) {
+			continue
+		}
+		o.Leases[mac] = ip
 	}
 	for mac, ip := range o.Leases {
 		if p := l.probes[mac]; p == nil || p.ip != ip {

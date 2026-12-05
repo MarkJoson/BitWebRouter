@@ -38,7 +38,7 @@ func openStore(dir string) (*store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	var version int
-	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version > 4 {
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version > 5 {
 		db.Close()
 		return nil, fmt.Errorf("unsupported or unreadable SQLite schema %d: %v", version, err)
 	}
@@ -73,6 +73,20 @@ func openStore(dir string) (*store, error) {
 	}
 	if version < 4 {
 		if _, err := db.Exec(`BEGIN; ALTER TABLE proxy_profiles ADD COLUMN selections TEXT NOT NULL DEFAULT ''; PRAGMA user_version=4; COMMIT;`); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if version < 5 {
+		// The IP is now the last verified address, not a unique membership key.
+		if _, err := db.Exec(`BEGIN;
+		ALTER TABLE maintenance RENAME TO previous_maintenance;
+		CREATE TABLE maintenance(mac TEXT PRIMARY KEY, ip TEXT NOT NULL, login INTEGER NOT NULL, valid INTEGER NOT NULL);
+		INSERT INTO maintenance SELECT * FROM previous_maintenance;
+		DROP TABLE previous_maintenance;
+		CREATE UNIQUE INDEX maintenance_login ON maintenance(login) WHERE login=1;
+		CREATE TABLE wan_retention(owner TEXT PRIMARY KEY, deadline INTEGER NOT NULL);
+		PRAGMA user_version=5; COMMIT;`); err != nil {
 			db.Close()
 			return nil, err
 		}
@@ -123,10 +137,7 @@ func (s *store) wanMAC(owner string) (string, error) {
 		return "", err
 	}
 	for range 4 {
-		b := make([]byte, 6)
-		rand.Read(b)
-		b[0] = b[0]&0xfe | 2
-		mac = fmt.Sprintf("%02x:%02x:%02x:%02x:%02x:%02x", b[0], b[1], b[2], b[3], b[4], b[5])
+		mac = randomWANMAC()
 		r, err := s.db.Exec("INSERT OR IGNORE INTO wan_macs VALUES (?,?)", owner, mac)
 		if err != nil {
 			return "", err
@@ -140,6 +151,13 @@ func (s *store) wanMAC(owner string) (string, error) {
 
 func (s *store) audit(action, result string) {
 	_, _ = s.db.Exec("INSERT INTO audit(action,result) VALUES(?,?)", action, result)
+}
+
+func randomWANMAC() string {
+	var b [6]byte
+	rand.Read(b[:])
+	b[0] = b[0]&0xfe | 2
+	return fmt.Sprintf("%02x:%02x:%02x:%02x:%02x:%02x", b[0], b[1], b[2], b[3], b[4], b[5])
 }
 
 func randomID() string {
@@ -166,10 +184,6 @@ func (s *store) wants() (map[string]string, error) {
 }
 
 func (s *store) want(mac, port string) error {
-	if port == "" {
-		_, err := s.db.Exec("DELETE FROM wanted WHERE mac=?", mac)
-		return err
-	}
 	_, err := s.db.Exec("INSERT INTO wanted VALUES(?,?) ON CONFLICT(mac) DO UPDATE SET port=excluded.port", mac, port)
 	return err
 }
@@ -185,6 +199,9 @@ func (s *store) adopt(b binding) error {
 		return err
 	}
 	if _, err := tx.Exec("DELETE FROM wanted WHERE mac=?", b.MAC); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("DELETE FROM wan_retention WHERE owner=?", b.MAC); err != nil {
 		return err
 	}
 	return tx.Commit()

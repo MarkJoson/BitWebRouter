@@ -124,15 +124,17 @@ func site(ctx context.Context, c config, apply, rollback bool) error {
 			return errors.New("could not set the openNDS DHCP lease file")
 		}
 		fasLevel := 4
+		fasName := fmt.Sprintf("set opennds.@opennds[0].fasremotefqdn='%s'", c.PortalHost)
 		if c.PortalHTTP {
 			fasLevel = 1
+			fasName = "delete opennds.@opennds[0].fasremotefqdn"
 		}
 		batch := fmt.Sprintf(`set opennds.@opennds[0].gatewayinterface='%s'
 set opennds.@opennds[0].gatewayport='2050'
 set opennds.@opennds[0].auto_run='1'
 set opennds.@opennds[0].fasport='%d'
 set opennds.@opennds[0].fasremoteip='%s'
-set opennds.@opennds[0].fasremotefqdn='%s'
+%s
 set opennds.@opennds[0].faspath='/portal'
 set opennds.@opennds[0].fas_secure_enabled='%d'
 set opennds.@opennds[0].faskey='%s'
@@ -153,7 +155,7 @@ delete opennds.@opennds[0].trustedmac
 delete opennds.@opennds[0].preauthenticated_users
 delete opennds.@opennds[0].walledgarden_fqdn_list
 delete opennds.@opennds[0].walledgarden_port_list
-`, c.UsersBridge, c.PortalPort, c.Users.Addr(), c.PortalHost, fasLevel, secret, c.PortalPort)
+`, c.UsersBridge, c.PortalPort, c.Users.Addr(), fasName, fasLevel, secret, c.PortalPort)
 		if c.sharedLAN() {
 			batch += fmt.Sprintf("add_list opennds.@opennds[0].users_to_router='allow tcp port %d'\n", c.LuCIPort)
 		}

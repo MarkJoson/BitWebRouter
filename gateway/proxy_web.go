@@ -32,7 +32,7 @@ func (s *service) changeProxy(ctx context.Context, d device, action, value strin
 		}
 	case "proxy-enable":
 		if p.Config == "" {
-			return "", errors.New("PROFILE_REQUIRED")
+			p.Config = `{"rules":["MATCH,DIRECT"]}`
 		}
 		p.Enabled = true
 	case "proxy-forget":
@@ -75,14 +75,25 @@ func (s *service) changeProxy(ctx context.Context, d device, action, value strin
 
 var profileChecks = make(chan struct{}, 2)
 
-func (c *control) validateImport(value string, w *wan) (string, string) {
+func (c *control) validateImport(value string, w *wan, remote bool) (string, string) {
 	select {
 	case profileChecks <- struct{}{}:
 		defer func() { <-profileChecks }()
 	default:
 		return "", "配置检查繁忙，请稍后重试"
 	}
-	config, err := importProfile(value)
+	sourceURL := value
+	if remote {
+		data, err := fetchRemoteProfile(c.ctx, c.service.cfg, w, value)
+		if err != nil {
+			return "", err.Error()
+		}
+		value = data
+	}
+	if !remote {
+		sourceURL = ""
+	}
+	config, err := parseProfile(value, sourceURL)
 	if err != nil {
 		return "", err.Error()
 	}
@@ -301,7 +312,7 @@ func (c *control) listenPanel(cfg config, gid int) (net.Listener, error) {
 	return l, nil
 }
 
-func servePanel(w http.ResponseWriter, r *http.Request, cfg config) {
+func servePanel(w http.ResponseWriter, r *http.Request, cfg config, origin string) {
 	if strings.HasPrefix(r.URL.Path, "/dashboard/") {
 		if r.Method != "GET" {
 			http.NotFound(w, r)
@@ -322,7 +333,7 @@ func servePanel(w http.ResponseWriter, r *http.Request, cfg config) {
 		return
 	}
 	if r.Method != "GET" || r.Header.Get("Upgrade") != "" {
-		if r.Header.Get("Origin") != cfg.portalOrigin() {
+		if r.Header.Get("Origin") != origin {
 			http.Error(w, "invalid origin", 403)
 			return
 		}

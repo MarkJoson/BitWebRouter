@@ -26,18 +26,18 @@ vmkfstools -i campuswrt-25.12.6-developer-gateway-lab-x86-64-uefi.vmdk campuswrt
 Developer 实验镜像已预装核心服务和 LuCI 插件。在已有 LuCI 的匹配 x86/64 系统上安装时，先将核验过的签名公钥放入 `/etc/apk/keys/`，然后在两个安装包所在目录执行以下命令。
 
 ```sh
-apk verify ./campus-gateway-0.5.0-r3.apk ./luci-app-campus-gateway-0.5.0-r3.apk
-apk add ./campus-gateway-0.5.0-r3.apk ./luci-app-campus-gateway-0.5.0-r3.apk
+apk verify ./campus-gateway-0.6.0-r1.apk ./luci-app-campus-gateway-0.6.0-r1.apk
+apk add ./campus-gateway-0.6.0-r1.apk ./luci-app-campus-gateway-0.6.0-r1.apk
 ```
 
 从已应用站点配置的 0.1.1、0.2 或 0.3 系列 升级时，先从控制台停止服务，备份 `/etc/campus-gateway/`（含设备绑定数据库）及自定义状态目录，然后**在安装新包前**执行 `campus-gatewayd site --rollback`。升级后按下方步骤重新应用站点配置，以更新 openNDS 的设备配对文件及 fw4 规则。0.4.1 首次启动时自动将 SQLite 升级至 schema 4，保留已有归组、订阅和启用状态。此前版本的面板选择仅存于临时目录，升级后第一次选定节点时写入数据库。降级时恢复升级前备份的数据库。旧配置可以继续读取，之前单独设置的管理密码可从配置中移除。
 
 1. WAN 接校园网，LAN 接普通交换机。用控制台核对网卡 MAC、现有 LAN 地址和 DHCP 来源。LAN 的 DHCP 发布网关和本地 DNS 地址，给产品的 DNS 服务留出 TCP/UDP 53。[现场接线记录模板](../firmware/site.example.json)
-2. 在浏览器中用 OpenWrt 账号登录 LuCI，打开 **服务 → 校园网关**。BitWebRouter 的 LAN 地址为 `192.168.20.1`，入口是 `https://192.168.20.1/cgi-bin/luci/admin/services/campus-gateway`。使用实验镜像时，先从控制台用 `passwd` 设置 root 密码，配置 uhttpd 的 HTTPS 证书，再执行 `/etc/init.d/uhttpd start`，需要开机启动时执行 `/etc/init.d/uhttpd enable`。默认配置下插件会显示“服务已停用”。
+2. 在浏览器中用 OpenWrt 账号登录 LuCI，打开 **服务 → 校园网关**。BitWebRouter 的 LAN 地址为 `192.168.20.1`，入口是 `http://192.168.20.1/cgi-bin/luci/admin/services/campus-gateway`。使用实验镜像时，先从控制台用 `passwd` 设置 root 密码，配置 uhttpd 的 HTTPS 证书，再执行 `/etc/init.d/uhttpd start`，需要开机启动时执行 `/etc/init.d/uhttpd enable`。默认配置下插件会显示“服务已停用”。
 3. 准备用户门户域名、用于 HTTPS 的受信证书、随机 FAS 密钥（32–128 个字母、数字、下划线或连字符），以及学校的登录和探测地址。让门户域名解析到 LAN 地址，路由器自身也须能解析此域名供 openNDS 使用。[校园网适配参数](campus-provider.md)
-4. 备份原配置，参考[单 LAN 示例](../openwrt/config.example.json)填写 `/etc/campus-gateway/config.json` 中的 `uplink`、`users_bridge`、`users`、`lease_file` 和站点认证参数。若 LuCI 的 HTTPS 端口有自定义，将 `luci_https_port` 填为 uhttpd 实际监听的端口。默认值为 443，用户门户默认使用 HTTPS 8443。BitWebRouter 设置 `portal_http: true` 和 `portal_port: 8080`，设备可直接打开 `http://192.168.20.1:8080/portal`。网关会跳转到 `http://bitwebrouter.lan:8080/portal`，该域名需由 LAN DNS 解析。HTTP 模式下门户会话、订阅和配置经过 LAN 时以明文传输。
+4. 备份原配置，参考[单 LAN 示例](../openwrt/config.example.json)填写 `/etc/campus-gateway/config.json` 中的 `uplink`、`users_bridge`、`users`、`lease_file` 和站点认证参数。将历史配置字段 `luci_https_port` 填为 uhttpd 实际的管理端口。BitWebRouter 使用 HTTP 80，并安装[网关地址的 openNDS 例外规则](../sites/BitWebRouter/etc/nftables.d/80-site-luci.nft)。默认值为 443，用户门户默认使用 HTTPS 8443。BitWebRouter 设置 `portal_http: true` 和 `portal_port: 8080`，将[门户入口文件](../sites/BitWebRouter/www/portal/index.html)安装到 `/www/portal/index.html` 后，设备可打开 `http://192.168.20.1/portal`。浏览器随后从 `http://192.168.20.1:8080/portal` 加载门户和 API，全程使用 IP。HTTP 模式下门户会话、订阅和配置经过 LAN 时以明文传输。
 5. 将 `enabled` 设为 `true`，运行 `campus-gatewayd site` 预检，然后执行 `campus-gatewayd site --apply` 和 `/etc/init.d/campus-gateway start`。在 LuCI 查看在线设备、纳管记录和已分配的出口，或从控制台执行 `ubus call campus-gateway status`。验证完成后可用 `/etc/init.d/campus-gateway enable` 配置开机启动。
-6. 在同一交换机下用两台设备分别打开用户门户 `/portal`，登录校园网并核对各自的出口。再从其中一台纳管第三台设备，检查出口共享、配对变化撤权及空 WAN 回收。LuCI 中的“断开整个出口”会断开该 WAN 下所有成员的校园网连接。
+6. 让同一交换机下的两台新设备通过 DHCP 获取地址，从 LuCI 确认网关自动分配了两个出口。直接打开学校登录页，分别登录并核对出口。再从其中一台纳管第三台设备，检查出口共享、配对变化撤权及空 WAN 回收。LuCI 中的“断开整个出口”会断开该 WAN 下所有成员的校园网连接。
 
 ## 128 个 WAN 组
 
@@ -47,7 +47,11 @@ apk add ./campus-gateway-0.5.0-r3.apk ./luci-app-campus-gateway-0.5.0-r3.apk
 
 ## 个人组重新登录
 
-所有成员离线满 10 分钟后，网关回收运行中的 WAN 并保留组配置。主设备或配对仍有效的成员下次打开设备门户时，会找回原组。若学校要求重新认证，先打开门户的设备可以登录，成功后在线组员共用出口。主设备继续负责改订阅、选节点和管理成员。成员换 IP 或 MAC 后需要重新纳管。
+默认所有成员离线满 10 分钟后，网关回收运行中的 WAN 并保留组配置。主设备或配对仍有效的成员下次通过 DHCP 上线时，网关自动恢复原组。若学校要求重新认证，任一有效成员可直接登录学校，成功后在线组员共用出口。主设备继续负责改订阅、选节点和管理成员。个人组和维护组均按 MAC 登记。确认新 IP 后，网关撤销旧 IP 的转发许可和连接，同一 MAC 自动恢复所属组。更换 MAC 的设备需要单独纳管。
+
+组主可开启「保留 WAN 30 天」。空组继续占用一个 WAN 槽位并续租。组内有人在线且校园网验证通过时刷新截止时间。全组离线时，到期或学校明确要求重新登录即释放 WAN；探测超时不会被判定为学校踢下线。组主重置出口会轮换随机 MAC、重新申请上游地址并保留组配置。学校可能仍分配同一 IP。
+
+0.6.0 首次启动会将 SQLite 升级至 schema 5。升级前备份组数据库，退回 0.5.x 时配套恢复升级前的数据库。
 
 ## 维护设备共用一个 WAN
 
@@ -55,7 +59,7 @@ BitWebRouter 使用 `192.168.20.1/24`，LAN DHCP 已开启。管理员在「服�
 
 在其中一台设备上勾选「由此设备自动登录校园网」。例如维护主机使用 `192.168.20.10`，另一台设备使用 `192.168.20.11`。网关在发现已登记的设备后分配一个共享 WAN，允许指定的主机访问配置中的校园网登录服务。该主机运行原有的自动登录程序，网关探测到认证成功后放行组内设备。保存另一台设备为登录设备可以转移职责。网关不保存校园网账号和密码。
 
-全部维护设备离线满 10 分钟后回收 WAN，登记记录保留。IP–MAC 配对变化后，管理员核对实际设备，再编辑记录或点击「重新确认」。更换了网卡时，移除原 MAC 并登记新 MAC。同一交换机上的维护设备与普通设备仍可在 LAN 内直接通信。
+全部维护设备离线满 10 分钟后回收 WAN，登记记录保留。同一维护 MAC 使用新地址时，网关通过当前 DHCP 租约或静态设备的 ARP 通告发起探测，再核对当前配对。更换了网卡时，移除原 MAC 并登记新 MAC。同一交换机上的维护设备与普通设备仍可在 LAN 内直接通信。
 
 已有站点通过 APK 升级时保留现场 LAN 地址。若需从旧网段迁移，在控制台同步修改 OpenWrt LAN、DHCP 范围、终端静态设置及 Campus Gateway 的 `users`，再重新应用站点配置。
 
@@ -75,11 +79,10 @@ Pro 和 Developer 镜像还预装了统计、流量监控、vnStat、LLDP、网�
 
 ## 在个人 WAN 上启用分流
 
-1. 在自己的主设备打开 `/portal`，完成校园网登录。在「我的 WAN · 代理与分流」粘贴 HTTPS **节点订阅**，或选择、粘贴 Clash YAML 配置，点击「保存配置」。订阅模式会生成一个可选择节点的策略组，每小时由该 WAN 拉取一次。需要自定义规则和多组策略时使用 YAML。
-2. YAML 导入支持 `proxies`、`proxy-groups`、`rules`、`proxy-providers` 和 `rule-providers`。HTTP provider 通过 HTTPS 获取。每份本地配置上限 1 MiB。网关负责 DNS、控制器、监听与路由。导入出现字段提示时，移除相应的网关级字段再保存。配置经过无外网环境中的 Mihomo 校验；需要额外地理数据库的规则可换成 HTTPS rule-provider。
-3. 点击「启用分流」，就绪后打开「代理面板」查看连接、选择节点。终端继续使用网关提供的 DHCP 和 DNS。配置中的 `DIRECT` 经该 WAN 的校园网地址出站，校园网登录与认证探测也使用该出口。代理服务器需支持所选协议，才能代理对应的 TCP 或 UDP 流量。
-4. 「关闭分流并直连」会清理旧连接并恢复这个 WAN 的直连转发。关闭后可删除已保存配置。主设备离开但成员仍在线时继续分流，空满 10 分钟回收实例。任一有效成员再次建立组 WAN 后，网关恢复保存的配置、启用状态和各策略组中仍可用的节点。
- 
+1. 在主设备上完成学校认证并打开用户门户，开启首页的「Clash 分流」。首次启用采用直连配置；有已保存配置的组继续使用原配置。
+2. 点击顶部「Clash」进入 metacubexd。通过面板自带的远程配置操作输入 HTTPS URL，网关用本组出口获取并检查配置。支持节点订阅和包含节点、策略组、规则及 HTTP provider 的 Clash YAML，下载上限 1 MiB。节点订阅按原 URL 更新。
+3. 在面板内查看连接或切换节点。关闭首页开关会恢复本组直连；下次启用时恢复配置和已保存的节点选择。
+
 安装包内含 x86/64 Mihomo v1.19.34、metacubexd v1.278.1 静态文件及许可证。首次打包下载并校验固定摘要，离线构建可复用 `build/gateway/proxy/`。服务依赖 `kmod-tun` 和 `kmod-veth`。本地保留接口前缀 `cgt`、`cgp`，实例内部链路使用 `169.254.240.0/23`，分流路由表号为 `table_base + 128 + WAN 槽号`。每个用户的订阅凭据随私有 SQLite 保存，站点备份应按凭据管理。[Mihomo 对应源码](https://github.com/MetaCubeX/mihomo/tree/v1.19.34) · [metacubexd 对应源码](https://github.com/MetaCubeX/metacubexd/tree/v1.278.1)
 
 ## 回滚

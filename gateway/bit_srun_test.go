@@ -1,9 +1,9 @@
 package main
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 )
 
@@ -33,24 +33,42 @@ func TestBITPortalConfiguration(t *testing.T) {
 	}
 }
 
-func TestPlainLANPortalRedirect(t *testing.T) {
+func TestPlainLANPortalOrigins(t *testing.T) {
 	c := defaults()
 	c.Users = netip.MustParsePrefix("192.168.20.1/24")
 	c.PortalHost = "bitwebrouter.lan"
 	c.PortalHTTP = true
 	c.PortalPort = 8080
-	if c.sessionCookie() == "__Host-campus" {
-		t.Fatal("secure cookie prefix on HTTP")
-	}
-	for host, want := range map[string]int{"bitwebrouter.lan:8080": 200, "192.168.20.1:8080": 302, "unrelated.lan:8080": 421} {
+	c.RunDir = t.TempDir()
+	ip, name := "192.168.20.1:8080", "bitwebrouter.lan:8080"
+	check := func(method, host, path, origin string, want int) string {
+		t.Helper()
+		r := httptest.NewRequest(method, "http://"+host+path, strings.NewReader("{}"))
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		webHandler(c).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://"+host+"/portal", nil))
-		if w.Code != want || (want == 302 && w.Header().Get("Location") != "http://bitwebrouter.lan:8080/portal") {
-			t.Fatalf("%s: %d, %q", host, w.Code, w.Header().Get("Location"))
+		webHandler(c).ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s%s origin %q: got %d, want %d", method, host, path, origin, w.Code, want)
 		}
+		return w.Body.String()
 	}
+	for _, host := range []string{name, ip} {
+		for _, path := range []string{"/portal?fas=test", "/ui.js", "/ui.css"} {
+			check("GET", host, path, "", 200)
+			check("GET", "unrelated.lan:8080", path, "", 421)
+		}
+		if !strings.Contains(check("GET", host, "/capport", "", 200), "http://"+ip+"/portal?login=1") {
+			t.Fatal("CAPPORT fallback requires DNS")
+		}
+		check("POST", host, "/api/v1/device/session", "http://"+host, 503) // Reached the unavailable test socket.
+	}
+	check("POST", ip, "/api/v1/device/session", "http://"+name, 403)
+	check("PUT", ip, "/clash/configs", "http://"+name, 403)
+	check("POST", name, "/api/v1/device/session", "http://"+ip, 403)
 	c.PortalHTTP = false
-	if c.portalOrigin() != "https://bitwebrouter.lan:8080" || c.sessionCookie() != "__Host-campus" {
+	check("GET", ip, "/portal", "", 421)
+	if c.advertisedPortalHost() != c.PortalHost || c.sessionCookie() != "__Host-campus" {
 		t.Fatal("HTTPS defaults lost")
 	}
 }
