@@ -309,15 +309,18 @@ func TestIPReassignmentAndLateProbe(t *testing.T) {
 	}
 }
 
-func TestUnfinishedAuthenticationReleasesCapacity(t *testing.T) {
-	s, k, a, _, _ := fixture(t)
+func TestWaitingOnlineWANPreservesLoginAndFreesPreparationCapacity(t *testing.T) {
+	s, kernel, a, b, _ := fixture(t)
 	now := time.Now()
 	w := connected(t, s, a, now)
 	w.Status = "AUTH_REQUIRED"
-	s.reconcile(t.Context(), now.Add(attemptTTL))
-	s.reconcile(t.Context(), now.Add(attemptTTL+time.Second))
-	if k.released != 1 || s.wanted[a.MAC] != "" || s.wans[a.MAC] != nil {
-		t.Fatal("unfinished authentication did not free the slot")
+	s.cfg.MaxPending = 1
+	s.reconcile(t.Context(), now.Add(20*time.Minute))
+	if kernel.released != 0 || s.wans[a.MAC] != w || len(kernel.rules) != 1 || kernel.rules[0].Active || kernel.rules[0].Device != a || s.status(a).Portal == "" {
+		t.Fatal("online device lost its login path or gained Internet access")
+	}
+	if err := s.connect(t.Context(), b, now); err != nil {
+		t.Fatal("an already prepared WAN blocked the next allocation", err)
 	}
 }
 
@@ -411,23 +414,53 @@ func TestMemberRestoresGroupAfterIdleReleaseAndRestart(t *testing.T) {
 	fresh.WAN.Lease = w.WAN.Lease
 	fresh.Status = "AUTH_REQUIRED"
 	other := ctrl.handle(request{IP: h.IP, Action: "entry", Auto: true}, false)
-	if member.Error != "" || member.Data.Attempt == "" || !member.Data.Shared || other.Data.Attempt != "" || !other.Data.LoginPending || other.Data.Portal != "" ||
-		restored.status(b).Portal == "" || restored.status(b).Proxy != "" || !restored.mayLogin(b, fresh, now) || restored.mayLogin(h, fresh, now) {
-		t.Fatal("incorrect member login permissions", member, other)
+	if member.Error != "" || member.Data.Attempt == "" || !member.Data.Shared || other.Data.Attempt != member.Data.Attempt || other.Data.Portal == "" ||
+		restored.status(b).Portal == "" || restored.status(b).Proxy != "" {
+		t.Fatal("group members did not receive the shared login path", member, other)
 	}
-	check := request{IP: h.IP, Session: other.Session, CSRF: other.CSRF, Action: "check", Value: member.Data.Attempt}
+	if err := restored.refresh(ctx, now.Add(12*time.Minute)); err != nil || len(kernel.rules) != 2 {
+		t.Fatal("expected both members to keep their login path", err, kernel.rules)
+	}
+	for _, rule := range kernel.rules {
+		if rule.Active || rule.WAN != &fresh.WAN || (rule.Device != b && rule.Device != h) {
+			t.Fatal("unexpected pre-authentication access", rule)
+		}
+	}
+	check := request{IP: h.IP, Session: other.Session, CSRF: other.CSRF, Action: "check", Value: w.Attempt}
 	if got := ctrl.handle(check, false); got.Error != "ATTEMPT_NOT_FOUND" {
-		t.Fatal("another member used the attempt", got)
+		t.Fatal("accepted a check for a recycled WAN", got)
+	}
+	check.Value = member.Data.Attempt
+	if got := ctrl.handle(check, false); got.Error != "" {
+		t.Fatal("another member could not check this WAN", got)
 	}
 	delete(restored.obs.Online, b.MAC)
-	if err := restored.connect(ctx, h, now); err != nil || fresh.Attempt == member.Data.Attempt || !restored.mayLogin(h, fresh, now) || restored.mayLogin(b, fresh, now) {
-		t.Fatal("another member could not take over after the initiator left", err)
+	if !restored.mayLogin(h, fresh) || restored.mayLogin(b, fresh) {
+		t.Fatal("only current members should retain login access")
 	}
 	h.IP = h.IP.Next()
 	kernel.o.Leases[h.MAC] = h.IP
 	kernel.o.Online[h.MAC] = h
 	restored.reconcile(ctx, now)
-	if restored.bindings[h.MAC].Valid || restored.mayLogin(h, fresh, now) || restored.owner(h) == owner.MAC {
+	if restored.bindings[h.MAC].Valid || restored.mayLogin(h, fresh) || restored.owner(h) == owner.MAC {
 		t.Fatal("changed identity inherited the remembered group")
+	}
+}
+
+func TestPortalWorkerExitsOnControllerStop(t *testing.T) {
+	c := defaults()
+	c.Enabled, c.PortalHTTP = true, true
+	c.Users, c.PortalPort = netip.MustParsePrefix("127.0.0.1/32"), 0
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- serveWeb(ctx, c) }()
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("portal worker ignored controller shutdown")
 	}
 }

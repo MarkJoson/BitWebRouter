@@ -26,8 +26,8 @@ vmkfstools -i campuswrt-25.12.6-developer-gateway-lab-x86-64-uefi.vmdk campuswrt
 Developer 实验镜像已预装核心服务和 LuCI 插件。在已有 LuCI 的匹配 x86/64 系统上安装时，先将核验过的签名公钥放入 `/etc/apk/keys/`，然后在两个安装包所在目录执行以下命令。
 
 ```sh
-apk verify ./campus-gateway-0.5.0-r1.apk ./luci-app-campus-gateway-0.5.0-r1.apk
-apk add ./campus-gateway-0.5.0-r1.apk ./luci-app-campus-gateway-0.5.0-r1.apk
+apk verify ./campus-gateway-0.5.0-r3.apk ./luci-app-campus-gateway-0.5.0-r3.apk
+apk add ./campus-gateway-0.5.0-r3.apk ./luci-app-campus-gateway-0.5.0-r3.apk
 ```
 
 从已应用站点配置的 0.1.1、0.2 或 0.3 系列 升级时，先从控制台停止服务，备份 `/etc/campus-gateway/`（含设备绑定数据库）及自定义状态目录，然后**在安装新包前**执行 `campus-gatewayd site --rollback`。升级后按下方步骤重新应用站点配置，以更新 openNDS 的设备配对文件及 fw4 规则。0.4.1 首次启动时自动将 SQLite 升级至 schema 4，保留已有归组、订阅和启用状态。此前版本的面板选择仅存于临时目录，升级后第一次选定节点时写入数据库。降级时恢复升级前备份的数据库。旧配置可以继续读取，之前单独设置的管理密码可从配置中移除。
@@ -41,9 +41,9 @@ apk add ./campus-gateway-0.5.0-r1.apk ./luci-app-campus-gateway-0.5.0-r1.apk
 
 ## 128 个 WAN 组
 
-0.5.0 支持 `max_wans` 取 1–128，默认 128。已有站点文件显式配置的容量会继续生效；需扩容的站点将该值改为 128。维护组占一个出口，组内多个成员共享一个出口。`max_pending` 默认仍为 4。工作接口和校园网租约按需创建。每个启用分流的活动组各用一个 Mihomo 进程，磁盘扩容和并发代理的内存容量需要分别核算。
+0.5.0 支持 `max_wans` 取 1–128，默认 128。已有站点文件显式配置的容量会继续生效；需扩容的站点将该值改为 128。维护组占一个出口，组内多个成员共享一个出口。`max_pending` 默认仍为 4，只统计正在分配或首次检查的出口。已准备好、等待用户登录的 WAN 只占总容量。组内在线有效成员可同时登录，学校登录页持续可用。工作接口和校园网租约按需创建。每个启用分流的活动组各用一个 Mihomo 进程，磁盘扩容和并发代理的内存容量需要分别核算。
 
-从已启用的 0.4.2 升级时，保留配置和状态数据库，在维护窗口执行 `campus-gatewayd site --rollback`，安装已验签的新版 APK，再用原站点配置重新执行 `campus-gatewayd site --apply` 并启动服务。用 `campus-gatewayd doctor` 核对 `wan_capacity`，从 LAN 测试 DHCP、本地门户和学校认证入口。
+从已启用的 0.4.2 升级时，保留配置和状态数据库，在维护窗口执行 `campus-gatewayd site --rollback`，安装已验签的新版 APK，再用原站点配置重新执行 `campus-gatewayd site --apply` 并启动服务。站点 JSON 须允许门户进程 `campus-portal` 读取，密钥仍在各自的受限文件内。旧版若留下占用门户端口的孤儿进程，核实可执行文件、参数和父进程后清理。用 `campus-gatewayd doctor` 核对 `wan_capacity`，从 LAN 测试 DHCP、本地门户和学校认证入口。
 
 ## 个人组重新登录
 

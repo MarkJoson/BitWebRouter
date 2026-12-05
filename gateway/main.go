@@ -87,7 +87,7 @@ func main() {
 	case "web":
 		c.TLSCert = filepath.Join(c.RunDir, "portal.crt")
 		c.TLSKey = filepath.Join(c.RunDir, "portal.key")
-		err = serveWeb(c)
+		err = serveWeb(ctx, c)
 	case "doctor":
 		err = doctor(ctx, c)
 	case "site":

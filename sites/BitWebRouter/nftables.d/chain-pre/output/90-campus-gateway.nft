@@ -1,1 +1,1 @@
-meta mark & 0xff000000 != 0 oifname != "cwan*" drop
+meta mark & 0xff800000 != 0 oifname != "cwan*" drop

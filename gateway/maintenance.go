@@ -46,11 +46,14 @@ func (s *service) maintenanceLogin(d device) bool {
 	return ok && m.Valid && m.IP == d.IP && m.Login
 }
 
-func (s *service) mayLogin(d device, w *runtimeWAN, now time.Time) bool {
+func (s *service) mayLogin(d device, w *runtimeWAN) bool {
+	if s.obs.Online[d.MAC] != d || s.owner(d) != w.WAN.Owner {
+		return false
+	}
 	if w.WAN.Owner == maintenanceOwner {
 		return s.maintenanceLogin(d)
 	}
-	return w.Initiator == d && s.owner(d) == w.WAN.Owner && w.Attempt != "" && now.Before(w.Deadline)
+	return true
 }
 
 var arpReplyMAC = regexp.MustCompile(`\[([[:xdigit:]]{2}(?::[[:xdigit:]]{2}){5})\]`)

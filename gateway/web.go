@@ -190,7 +190,7 @@ func (c *control) handle(r request, admin bool) reply {
 		}
 	case "check":
 		w := s.wans[s.owner(d)]
-		if w == nil || w.Attempt != r.Value || w.Attempt == "" || w.Initiator != d || (w.Status != "ACTIVE" && !s.mayLogin(d, w, now)) {
+		if w == nil || w.Attempt != r.Value || w.Attempt == "" || !s.mayLogin(d, w) {
 			return reply{Error: "ATTEMPT_NOT_FOUND"}
 		}
 		if !w.Probing && now.Before(w.NextProbe.Add(-25*time.Second)) {
@@ -477,15 +477,24 @@ func webHandler(cfg config) http.Handler {
 	})
 }
 
-func serveWeb(c config) error {
+func serveWeb(ctx context.Context, c config) error {
 	if !c.Enabled {
 		return errors.New("campus-gateway disabled")
 	}
 	addr, port := c.Users.Addr(), c.PortalPort
 	s := http.Server{Addr: fmt.Sprintf("%s:%d", addr, port), Handler: webHandler(c), ReadHeaderTimeout: 4 * time.Second,
 		ReadTimeout: 8 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 25 * time.Second, MaxHeaderBytes: 16384}
+	// Release the listener when procd stops the controller, including on upgrades.
+	stop := context.AfterFunc(ctx, func() { s.Close() })
+	defer stop()
+	var err error
 	if c.PortalHTTP {
-		return s.ListenAndServe()
+		err = s.ListenAndServe()
+	} else {
+		err = s.ListenAndServeTLS(c.TLSCert, c.TLSKey)
 	}
-	return s.ListenAndServeTLS(c.TLSCert, c.TLSKey)
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }

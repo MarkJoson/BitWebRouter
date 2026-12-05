@@ -273,7 +273,11 @@ curl_ns a --resolve login.campus.test:443:198.51.100.10 -X DELETE https://login.
 sleep 5
 action a auth-attempts/check "{\"value\":\"$a_attempt\"}"
 wait_state a AUTH_REQUIRED
-if internet a; then exit 1; fi
+# The owner and an already-bound member can both reach the official portal before either logs in.
+for member in a headless; do
+	curl_ns "$member" --resolve login.campus.test:443:198.51.100.10 https://login.campus.test/auth | grep -F 'Mock campus'
+	if internet "$member"; then exit 1; fi
+done
 test "$(internet b)" = "$b_wan"
 # Reclaim the unauthenticated WAN. Only the member returns to log in.
 action a device/disconnect '{}'

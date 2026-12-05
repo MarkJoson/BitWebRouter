@@ -17,9 +17,6 @@ type runtimeWAN struct {
 	WAN             wan
 	Status          string
 	Attempt         string
-	Initiator       device
-	AttemptVerified bool
-	Deadline        time.Time
 	EmptySince      time.Time
 	NextProbe       time.Time
 	Probing         bool
@@ -27,7 +24,6 @@ type runtimeWAN struct {
 	RetryAt         time.Time
 	Revision        uint64
 	Created         bool
-	EverActive      bool
 }
 
 type claim struct {
@@ -39,18 +35,17 @@ type claim struct {
 }
 
 type response struct {
-	Maintenance  bool      `json:"maintenance,omitempty"`
-	Proxy        string    `json:"proxy,omitempty"`
-	Device       *device   `json:"device,omitempty"`
-	Status       string    `json:"status"`
-	Attempt      string    `json:"attempt,omitempty"`
-	Portal       string    `json:"portal,omitempty"`
-	LoginPending bool      `json:"login_pending,omitempty"`
-	Shared       bool      `json:"shared"`
-	Members      []binding `json:"members,omitempty"`
-	Incoming     []claim   `json:"incoming,omitempty"`
-	Pending      []claim   `json:"pending,omitempty"`
-	Health       *health   `json:"health,omitempty"`
+	Maintenance bool      `json:"maintenance,omitempty"`
+	Proxy       string    `json:"proxy,omitempty"`
+	Device      *device   `json:"device,omitempty"`
+	Status      string    `json:"status"`
+	Attempt     string    `json:"attempt,omitempty"`
+	Portal      string    `json:"portal,omitempty"`
+	Shared      bool      `json:"shared"`
+	Members     []binding `json:"members,omitempty"`
+	Incoming    []claim   `json:"incoming,omitempty"`
+	Pending     []claim   `json:"pending,omitempty"`
+	Health      *health   `json:"health,omitempty"`
 }
 
 type health struct {
@@ -182,13 +177,11 @@ func (s *service) status(d device) response {
 			}
 
 		}
-		if w.Initiator == d && (w.Status == "ACTIVE" || s.mayLogin(d, w, time.Now())) {
+		if s.mayLogin(d, w) {
 			result.Attempt = w.Attempt
-			if result.Status == "AUTH_REQUIRED" && result.Attempt != "" {
+			if (w.Status == "AUTH_REQUIRED" || w.Status == "DEGRADED") && s.policyOK && result.Status == w.Status {
 				result.Portal = s.provider.DiscoverPortal()
 			}
-		} else if !result.Maintenance && w.Status != "ACTIVE" {
-			result.LoginPending = s.loginInProgress(w, time.Now())
 		}
 	}
 	for _, b := range s.bindings {
@@ -206,11 +199,6 @@ func (s *service) status(d device) response {
 		}
 	}
 	return result
-}
-
-func (s *service) loginInProgress(w *runtimeWAN, now time.Time) bool {
-	return !w.AttemptVerified && s.obs.Online[w.Initiator.MAC] == w.Initiator &&
-		s.mayLogin(w.Initiator, w, now)
 }
 
 func (s *service) connect(ctx context.Context, d device, now time.Time) error {
@@ -251,13 +239,7 @@ func (s *service) connect(ctx context.Context, d device, now time.Time) error {
 		s.wanted[owner] = port
 	}
 	w = s.wans[owner]
-	if w.Status != "ACTIVE" && !s.loginInProgress(w, now) {
-		w.Initiator = d
-		w.Attempt = randomID()
-		w.AttemptVerified = false
-		w.Deadline = now.Add(attemptTTL)
-	}
-	if w.Status == "AUTH_REQUIRED" && w.Initiator == d {
+	if w.Status == "AUTH_REQUIRED" || w.Status == "DEGRADED" {
 		// Publish the login path before the browser follows the official link.
 		return s.refresh(ctx, now)
 	}
@@ -272,7 +254,7 @@ func (s *service) allocate(owner string, now time.Time) error {
 	used := map[int]bool{}
 	for _, w := range s.wans {
 		used[w.WAN.Slot] = true
-		if w.Status == "ALLOCATING" || w.Status == "CHECKING" || (w.Status == "AUTH_REQUIRED" && w.Attempt != "") {
+		if w.Status == "ALLOCATING" || w.Status == "CHECKING" {
 			pending++
 		}
 	}
@@ -287,7 +269,7 @@ func (s *service) allocate(owner string, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	w := &runtimeWAN{WAN: wan{proxyEnabled: s.profiles[owner].Enabled, Slot: slot, Owner: owner, Generation: randomID(), MAC: mac, Started: now}, Status: "ALLOCATING", Deadline: now.Add(attemptTTL)}
+	w := &runtimeWAN{WAN: wan{proxyEnabled: s.profiles[owner].Enabled, Slot: slot, Owner: owner, Generation: randomID(), MAC: mac, Started: now}, Status: "ALLOCATING", Attempt: randomID()}
 	s.wans[owner] = w
 	return nil
 }
@@ -403,7 +385,6 @@ func (s *service) adopt(ctx context.Context, cl claim, now time.Time) error {
 	if previous != nil {
 		previous.EmptySince = now
 		previous.RetryAt = time.Time{}
-		previous.Attempt = ""
 	}
 	// Remove the old device permission before committing or installing its new one.
 	if err := s.refreshWithout(ctx, now, t.MAC); err != nil {
@@ -482,7 +463,7 @@ func (s *service) refreshWithout(ctx context.Context, now time.Time, withheldMAC
 			if s.ndsGrant(d, now) {
 				accessRules = append(accessRules, access{d, &w.WAN, true})
 			}
-		} else if w.Status == "AUTH_REQUIRED" && s.mayLogin(d, w, now) {
+		} else if (w.Status == "AUTH_REQUIRED" || w.Status == "DEGRADED") && s.mayLogin(d, w) {
 			accessRules = append(accessRules, access{d, &w.WAN, false})
 		}
 	}
@@ -737,17 +718,6 @@ func (s *service) reconcileWAN(ctx context.Context, owner string, w *runtimeWAN,
 		s.failed(w, now, errors.New("WAN path is invalid"))
 		return
 	}
-	if w.Status != "ACTIVE" && w.Attempt != "" && !now.Before(w.Deadline) {
-		w.Attempt = ""
-		w.Deadline = time.Time{}
-		if !w.EverActive && !s.hasMembers(owner) {
-			if err := s.store.want(owner, ""); err == nil {
-				delete(s.wanted, owner)
-				w.Status = "RELEASING"
-				return
-			}
-		}
-	}
 	if !w.Probing && !now.Before(w.NextProbe) {
 		s.probe(ctx, w, now)
 	}
@@ -787,25 +757,16 @@ func (s *service) probe(ctx context.Context, w *runtimeWAN, now time.Time) {
 		switch result {
 		case verified:
 			w.Status = "ACTIVE"
-			w.EverActive = true
-			w.AttemptVerified = true
 			w.Unknown = 0
 		case required:
 			w.Status = "AUTH_REQUIRED"
 			w.Unknown = 0
-			if w.Attempt != "" && w.Deadline.IsZero() {
-				w.Deadline = time.Now().Add(attemptTTL)
-			}
 		case unknown:
 			w.Unknown++
 			if w.Status == "ACTIVE" && w.Unknown < 3 {
 				return
 			}
-			if w.Attempt != "" && time.Now().Before(w.Deadline) && w.Status != "ACTIVE" {
-				w.Status = "AUTH_REQUIRED"
-			} else {
-				w.Status = "DEGRADED"
-			}
+			w.Status = "DEGRADED"
 		}
 		if w.Status != previousStatus {
 			s.refresh(ctx, time.Now())

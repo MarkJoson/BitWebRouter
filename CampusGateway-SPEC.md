@@ -82,7 +82,7 @@ flowchart LR
 
 ### 3.1 首次连接与会话恢复
 
-设备取得 LAN 地址后，通过 openNDS 的联网提示或手动打开本地 HTTPS 门户。网关核对当前设备，按需创建或复用它的逻辑 WAN。认证阶段仅允许发起设备通过该 WAN 访问已批准的官方页面和依赖。校园网凭据由浏览器直接提交给学校。网关通过同一 WAN 验证上游状态，再为符合条件的在线成员开放转发。重复打开门户复用已有归属和有效会话。认证过期时提示在官方页面重新登录。
+设备取得 LAN 地址后，通过 openNDS 的联网提示或手动打开本地 HTTPS 门户。网关核对当前设备，按需创建或复用它的逻辑 WAN。个人组的在线有效成员均可同时通过本组 WAN 访问已批准的官方页面和依赖。校园网凭据由浏览器直接提交给学校。网关通过同一 WAN 验证上游状态，再为符合条件的在线成员开放转发。重复打开门户复用已有归属和有效会话。认证过期时提示在官方页面重新登录。
 
 ### 3.2 自助纳管
 
@@ -123,7 +123,7 @@ flowchart LR
 | DeviceBinding | 主设备 MAC、成员 MAC、纳管时的 IP、有效性 | 是 |
 | ClaimRequest | 发起设备、目标 IP 和 MAC、到期时间 | 等待目标确认期间有效 |
 | WANSession | `id`, `group_id`, `ifname`, `ifindex`, `mac`, `ipv4`, `prefix`, `gateway`, `dns`, `lease_expires`, `table_id`, `route_mark`, `state`, `generation` | 运行时；可保存非权威诊断快照 |
-| AuthAttempt | `id`, `group_id`, `wan_generation`, `initiator_device_id`, `expires_at`, `state`, `portal_url` | 短期，不含校园网密码/表单/Cookie |
+| 认证状态检查 | WAN 实例范围的检查 ID、状态、官方登录 URL | 随该 WAN 回收而失效 |
 | AuditEvent | `timestamp`, `actor_id`, `action`, `target_id`, `result`, `reason` | 有限保留；敏感数据脱敏 |
 
 约束：一个启用绑定的设备最多属于一个 Group；一个 Group 最多一个有效 WANSession；WAN MAC/IP/table/mark 在活动会话内唯一；所有权、设备绑定、WAN generation 及外网许可分开维护。使用 SQLite 保存持久配置及审计（事务、唯一索引、schema migration）；运行时 kernel/nft/DHCP 状态不可直接由旧 DB 快照当成已生效。普通用户校园网凭证不得进入数据库、日志、请求体或遥测。WAN MAC 可保存为稳定随机的本地管理单播地址，不复制校园网其他真实设备 MAC。
@@ -137,7 +137,7 @@ flowchart LR
 - WANResource：ABSENT / ALLOCATING / READY / RELEASING / ERROR。
 - UpstreamAuth：UNKNOWN / REQUIRED / CHECKING / VERIFIED / DEGRADED。
 - Group 对外状态：DISCONNECTED / ALLOCATING / AUTH_REQUIRED / ACTIVE / IDLE / DEGRADED / ERROR（由前述状态派生）。
-- AuthAttempt：CREATED / PORTAL_READY / CHECKING / SUCCEEDED / FAILED / EXPIRED / CANCELLED。
+- 同组成员查询同一 WAN 的认证状态，重新分配 WAN 时更新检查 ID。
 
 ```mermaid
 stateDiagram-v2
@@ -159,7 +159,7 @@ stateDiagram-v2
     ERROR --> DISCONNECTED: 回滚完成
 ```
 
-Group 处于 AUTH_REQUIRED 时，只允许本次认证的发起设备访问官方认证服务。个人组内任何配对有效的设备都可以发起认证。发起设备离线或认证尝试过期后，其他有效成员可接手。维护组由管理员指定的设备登录。一个 Group 同时只允许一个有效 AuthAttempt，重复点击应返回现有尝试状态，不新建 WAN。过期回调/探测结果必须校验 WAN generation，避免对已经回收并复用的 WAN 执行放行。
+个人组等待认证时，所有在线且配对有效的成员均可访问批准的登录服务，直到组状态或成员资格变化。重复点击复用同一 WAN。维护组由管理员指定的设备登录。过期回调/探测结果必须校验 WAN generation，避免对已经回收并复用的 WAN 执行放行。
 
 ### 4.3 WAN 分配/回收
 
@@ -173,11 +173,10 @@ Group 处于 AUTH_REQUIRED 时，只允许本次认证的发起设备访问官�
 
 | 配置 | 初始建议 |
 |---|---|
-| `max_active_user_wans` | 16（根据校园网限制和资源调整） |
-| `max_pending_auth` | 4（含在 WAN 容量计算中） |
+| `max_active_user_wans` | 128（按需创建） |
+| `max_pending_auth` | 4（正在申请地址或首次检查的 WAN） |
 | `max_devices_per_group` | 16 |
 | `dhcp_acquire_timeout` | 20 s，有限重试 |
-| `auth_attempt_timeout` | 300 s，允许显式延长/重试 |
 | `wan_idle_grace` | 600 s |
 | `auth_probe_interval` | 30 s，可带抖动 |
 | `auth_unknown_threshold` | 3 次连续不确定后阻断；明确失效立即阻断 |
@@ -186,7 +185,7 @@ Group 处于 AUTH_REQUIRED 时，只允许本次认证的发起设备访问官�
 | `owner_session_ttl` | 12 h，另设空闲超时 |
 | `user_ipv6` / `flow_offload` | false / false |
 
-参数是初始工程选择，不是已确认的最优值。授权容量应同时考虑活动、待认证和 IDLE 尚未回收 WAN。设置资源上限、每个组同时一次认证尝试、全局速率限制和申请超时，避免未认证设备耗尽 DHCP 地址与虚拟接口。
+参数是初始工程选择，不是已确认的最优值。授权容量应同时考虑活动、待认证和 IDLE 尚未回收 WAN。设置资源上限、并发准备上限、全局速率限制和申请超时，避免未认证设备耗尽 DHCP 地址与虚拟接口。
 
 ## 5. 技术设计及安全不变量
 
@@ -242,17 +241,17 @@ CanForward(device, packet) =
   AND (
        (UpstreamAuthVerified AND NDSAuthenticated AND ActivePolicy)
        OR
-       (CurrentAuthAttemptInitiator AND ApprovedAuthDestination AND AuthStagePolicy)
+       (EligibleOnlineGroupMember AND ApprovedAuthDestination AND AuthStagePolicy)
       )
 ```
 
-本地 DHCP、Portal、必要 DNS 及经授权的局域网通信不视为一般外网访问。预认证分支不得放行其他组成员或非认证目标。实现时分别验证 `openNDS`、产品门控和 fw4 均允许相应流量。守护进程失去心跳时动态许可通过 nft timeout 或经验证的独立 watchdog 失效，静态拒绝保持有效。
+本地 DHCP、Portal、必要 DNS 及经授权的局域网通信不视为一般外网访问。预认证分支仅允许组内有效成员访问批准的认证目标。实现时分别验证 `openNDS`、产品门控和 fw4 均允许相应流量。守护进程失去心跳时动态许可通过 nft timeout 或经验证的独立 watchdog 失效，静态拒绝保持有效。
 
 ### 5.3 openNDS 与官方 Portal 集成
 
 openNDS 使用现场 LAN 设备。采用 FAS（Forwarding Authentication Service）作为本地入口；按所锁定包版本配置 gatewayinterface、FAS URL/port、安全级别和密钥、允许用户访问本地服务、预认证 Walled Garden、preemptive auth。不得修改 openNDS 核心源码；升级安全的 custombinauth hook 用于通知事件，`ndsctl json/status` 用于状态对账。若版本有 `auto_run` 等必要选项，显式配置。实际配置以该版本官方文档及设备实测为准。
 
-原生 Portal 流程的关键：从组 WAN 发现或配置官方登录 URL，先准备该发起设备的受限路径，再将其跳转到官方域名。openNDS Walled Garden 和产品每设备门控同时生效，不能将整个上游网段、任意 TCP/443 或任意公网地址加入放行列表来解决兼容性。若官方 Portal 依赖 HTTP/80、动态 FQDN、SSO/CDN、验证码等，逐项验证 openNDS 对目标的放行、HTTP 捕获规则及 DNS/IP 动态更新；不能假设任意 HTTP 跳转都能穿透。若校园网必须使用本机真实 LAN MAC、特殊非浏览器协议，或认证链无法在可接受的访问范围内直接通过，则标记 Provider 不支持模式 A 并阻断该功能，不退化为收集密码或关闭 TLS 校验。
+原生 Portal 流程的关键：从组 WAN 发现或配置官方登录 URL，先准备组内有效成员的受限路径，再将其跳转到官方域名。openNDS Walled Garden 和产品每设备门控同时生效，不能将整个上游网段、任意 TCP/443 或任意公网地址加入放行列表来解决兼容性。若官方 Portal 依赖 HTTP/80、动态 FQDN、SSO/CDN、验证码等，逐项验证 openNDS 对目标的放行、HTTP 捕获规则及 DNS/IP 动态更新；不能假设任意 HTTP 跳转都能穿透。若校园网必须使用本机真实 LAN MAC、特殊非浏览器协议，或认证链无法在可接受的访问范围内直接通过，则标记 Provider 不支持模式 A 并阻断该功能，不退化为收集密码或关闭 TLS 校验。
 
 授权示例：`ndsctl auth <client-IP-or-MAC>` 和 `ndsctl deauth <client-IP-or-MAC>`；对已连接的哑终端启用 `allow_preemptive_authentication`，先验证接入及 IP 归属再授权。禁止使用 `trustedmac` 绕过产品会话门控。BinAuth 的认证/注销事件仅作为通知，不作为上游认证真值。NDS 自身超时或重启自动恢复后，重新对账并按 Group 权限处理，不允许 stale NDS 状态独立提供外网。采用 Unix socket/受限命令调用，避免 shell 拼接用户输入。
 
@@ -273,7 +272,7 @@ type CampusProvider interface {
 - 优先使用校方公开且授权的状态查询；否则采用受控探测端点，例如一个预期返回固定 204 或固定内容的 HTTPS 服务（须正常验证证书），必要时与校方 Portal 重定向探测联合判断。探测端点必须证明真实外网访问能力，且确认不是上游白名单特例；所有探测强制经同一组 WAN。
 - 不把探测超时、任意 200、缓存页面或 HTTP 跳转一律视为认证状态。明确 Portal 重定向等可识别信号用于 AUTH_REQUIRED；网络错误或不确定状态单独报告。浏览器成功页、用户点击“认证完成”仅触发探测。
 - 只接受经配置允许的官方域名/地址和协议作为重定向目的地；限制重定向次数，阻止任意开放跳转、SSRF 到本地地址；不保存 URL 中敏感查询参数。
-- 探测、重试、认证尝试均有超时和并发上限。上游可用性不能作为本地 Owner 身份的证明。无可靠状态接口时 UI 应描述为“出口已验证可用”，不能宣称校方身份已核实。
+- 联网探测有超时和并发上限，个人组的学校登录入口不设倒计时。上游可用性不能作为本地 Owner 身份的证明。无可靠状态接口时 UI 应描述为“出口已验证可用”，不能宣称校方身份已核实。
 
 ### 5.5 DNS、设备身份与二层隔离
 
@@ -352,7 +351,7 @@ API 前缀 `/api/v1`，JSON，使用服务端 session 和 CSRF；返回稳定错
 | GET `/device/status` | 当前设备 | 查看归属与认证状态 |
 | POST `/device/connect` | 个人组主设备或有效成员 | 恢复所属 WAN，按需发起本次认证 |
 | POST `/device/disconnect` | 主设备 | 断开所属 WAN |
-| POST `/auth-attempts/check` | 认证发起设备 | 触发同 WAN 探测 |
+| POST `/auth-attempts/check` | 具备登录资格的在线组成员 | 触发同 WAN 探测 |
 | POST `/device/claims` | 主设备 | 按 IP 或 MAC 纳管 |
 | POST `/device/claims/accept`、`/device/claims/reject` | 目标设备 | 确认或拒绝本机切换 |
 | DELETE `/device/members` | 所属设备 | 解除纳管或退出共享 |
@@ -399,7 +398,7 @@ BitWebRouter 使用 `192.168.20.1/24`，通用实验镜像出厂使用 `192.168.
 | T01 | 单 LAN 启动 | 一条 LAN 接普通交换机，一条 WAN 接模拟校园网，预检和服务启动成功 |
 | T02 | 未绑定设备 | 可访问本地门户，普通外网转发和管理操作被拒绝 |
 | T03 | 两组同时认证 | A/B WAN MAC 与 IP 均不同，官方 Portal 请求经各自 WAN，两个组独立联网 |
-| T04 | 认证阶段隔离 | 只能访问批准的认证目标；其他组、非发起成员及一般公网均阻断 |
+| T04 | 认证阶段隔离 | 只能访问批准的认证目标；同组有效成员可并行打开登录页，其他组不能借用该出口，一般公网仍阻断 |
 | T05 | 官方凭证不经产品 | 浏览器登录直接到官方域名，产品 HTTP/日志/DB 不出现校园网密码、表单和 Cookie |
 | T06 | 两设备同组 | 两设备从同一 WAN 发包，组内新增设备不新建 WAN |
 | T07 | 哑终端 | 从另一台设备输入目标的当前 IP 或 MAC，直接纳入已有 WAN |

@@ -79,9 +79,9 @@ function render(body) {
   current=body.data||{};
   const list=by('list'), incoming=by('incoming');
   list.replaceChildren(); incoming.replaceChildren();
-  by('status').textContent=(labels[current.status]||current.status)+(current.maintenance?' · 使用维护出口':current.login_pending?' · 组内另一台设备正在认证':current.shared?' · 使用共享出口':'');
+  by('status').textContent=(labels[current.status]||current.status)+(current.maintenance?' · 使用维护出口':current.shared?' · 使用共享出口':'');
   const hasWAN=['ALLOCATING','CHECKING','ACTIVE','AUTH_REQUIRED','DEGRADED'].includes(current.status);
-  show('connect',!current.maintenance&&!current.login_pending&&!current.portal&&['DISCONNECTED','CLAIM_REQUIRED','AUTH_REQUIRED','DEGRADED','CHECKING','ALLOCATING'].includes(current.status)&&!current.attempt);
+  show('connect',!current.maintenance&&!current.portal&&['DISCONNECTED','CLAIM_REQUIRED','AUTH_REQUIRED','DEGRADED','CHECKING','ALLOCATING'].includes(current.status)&&!current.attempt);
   show('disconnect',!current.shared&&hasWAN);
   show('leave',current.shared&&!current.maintenance);
   show('check',!!current.attempt&&['AUTH_REQUIRED','DEGRADED','CHECKING'].includes(current.status));

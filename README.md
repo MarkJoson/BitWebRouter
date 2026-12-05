@@ -2,11 +2,11 @@
 
 接线为校园网接 WAN、普通交换机接 LAN。BitWebRouter 的用户网段为 `192.168.20.0/24`，网关为 `192.168.20.1`。Campus Gateway 按设备 MAC 分配逻辑 WAN，用户直接在校园网官方页面登录，也可输入另一台设备的 IP 或 MAC 共享自己的出口。连续 10 分钟没有在线成员的 WAN 自动回收。[BitWebRouter 现场配置](sites/BitWebRouter/README.md)
 
-镜像默认使用 Material 主题和简体中文。管理员登录 OpenWrt 后，在 **LuCI → 服务 → 校园网关** 查看网关状态或断开指定出口。普通用户在设备门户 `/portal` 登录校园网和自助纳管。主设备可在「我的 WAN · 代理与分流」导入自己的 HTTPS 节点订阅或 Clash YAML，启用 Mihomo 后从本地 metacubexd 面板切换节点。个人组内任一有效成员都能先登录。即使网关服务重启或 WAN 已回收，也会恢复原组、Clash 配置、启用状态和上次选择的可用节点。
+镜像默认使用 Material 主题和简体中文。管理员登录 OpenWrt 后，在 **LuCI → 服务 → 校园网关** 查看网关状态或断开指定出口。普通用户在设备门户 `/portal` 登录校园网和自助纳管。主设备可在「我的 WAN · 代理与分流」导入自己的 HTTPS 节点订阅或 Clash YAML，启用 Mihomo 后从本地 metacubexd 面板切换节点。个人组内所有在线且配对有效的成员都能同时打开学校登录页，等待登录期间没有倒计时。一台设备完成校园认证、网关验证该 WAN 已联网后，全组共享出口。即使网关服务重启或 WAN 已回收，也会恢复原组、Clash 配置、启用状态和上次选择的可用节点。
 
 维护设备可以保留自己的静态 IP，由管理员登记并指定一台设备自动登录校园网，同组共用一个独立出口。[维护设备设置](docs/deployment.md#维护设备共用一个-wan)
 
-0.5.0-r1 支持最多 128 个按需创建的 WAN 组。运行 `make gateway-package` 后，核心服务和 LuCI 插件的 APK 会生成在 `dist/gateway/`。实验镜像默认停用，填写站点参数后启用。构建、启用和回滚见 [实验部署](docs/deployment.md)，校园网接入参数见 [Provider 配置](docs/campus-provider.md)，验收状态见 [测试报告](docs/test-report.md)。
+0.5.0-r3 支持最多 128 个按需创建的 WAN 组。运行 `make gateway-package` 后，核心服务和 LuCI 插件的 APK 会生成在 `dist/gateway/`。实验镜像默认停用，填写站点参数后启用。构建、启用和回滚见 [实验部署](docs/deployment.md)，校园网接入参数见 [Provider 配置](docs/campus-provider.md)，验收状态见 [测试报告](docs/test-report.md)。
 
 ## 一个 LAN 如何共享多个校园网出口
 
@@ -28,6 +28,22 @@
 4. **转换地址并接收回包。** 出站时，SNAT 将手机的 LAN 源地址改为本组的校园网地址。回包到达后，conntrack 将目的地址还原为手机的 LAN 地址；防火墙检查它属于本组已放行的连接，再发回 `br-lan`。因此 `meta mark` 用于本次查表，`ct mark` 用于识别同一连接及其回包。[转发与 NAT 规则](gateway/policy.go) · [按 WAN 探测认证状态](gateway/provider.go)
 
 ### 路由表具体怎么配？
+
+#### 从 Linux 看，一张表能管多少设备？
+
+路由表回答的是“去这个目的 IP，下一步交给谁，从哪个接口发”。例如，一台 Linux 路由器的主表 `main` 可以同时有以下三条路由：
+
+| 目的前缀 | 内核的转发决定 |
+|---|---|
+| `10.20.0.0/16` | 从办公网接口 `eth0` 直接送达 |
+| `10.30.0.0/16` | 从实验室接口 `eth1` 直接送达 |
+| `default` | 从 `eth2` 发给上游网关 `192.0.2.1` |
+
+发往 `10.20.3.8` 的包同时匹配办公网前缀和默认路由，内核选更具体的办公网前缀。即使办公网有 100 台终端，同一条路由也能覆盖它们。选中 `eth0` 后，内核再通过邻居表和 ARP 找到目标的以太网 MAC。如果路由指定了上游网关，内核查的是网关的 MAC。一张主表也可以包含指向 100 个接口的路由。Linux 另有内核维护的 `local` 表，用来识别本机地址等特殊目的地。[ip-route(8)](https://man7.org/linux/man-pages/man8/ip-route.8.html)
+
+**什么时候会用到 100 张表？** 假设一台 Linux 网关服务 100 个 VPN 租户，甲乙两家都使用 `10.0.0.0/24`。去 `10.0.0.8` 的包，来自甲公司就该走甲的隧道，来自乙公司就该走乙的隧道。可以给每个租户配置一个 VRF（独立路由域），将其接入接口归入这个 VRF，关联一张路由表。于是甲的表写 `10.0.0.0/24 dev tun-a`，乙的表写 `10.0.0.0/24 dev tun-b`。入口确定租户，租户确定查哪张表，表里的目的前缀确定出接口。这样，同一个 IP 可以在 100 个租户中各有自己的去向。[Linux 内核 VRF 文档](https://docs.kernel.org/networking/vrf.html) · [ip-rule(8)](https://man7.org/linux/man-pages/man8/ip-rule.8.html)
+
+#### BitWebRouter 如何给设备选表？
 
 ![手机和笔记本同属第 1 组，共用表 12001 和 cwan001。台式机属于第 2 组，使用表 12002 和 cwan002。两个出口都经 eth1 接入校园网。](docs/images/device-route-tables.png)
 

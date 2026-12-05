@@ -25,7 +25,6 @@ const (
 	idleGrace    = 10 * time.Minute
 	gateTTL      = 15 * time.Second
 	claimTTL     = 10 * time.Minute
-	attemptTTL   = 5 * time.Minute
 )
 
 var ifNamePattern = regexp.MustCompile(`^[[:alnum:]_.-]{1,15}$`)

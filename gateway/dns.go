@@ -40,8 +40,8 @@ func (s *service) dnsReply(out dns.ResponseWriter, req *dns.Msg) {
 					copy := w.WAN
 					route = &copy
 				}
-			case "AUTH_REQUIRED":
-				if s.mayLogin(d, w, time.Now()) {
+			case "AUTH_REQUIRED", "DEGRADED":
+				if s.mayLogin(d, w) {
 					ips = s.cfg.authRecords(host)
 				}
 			}

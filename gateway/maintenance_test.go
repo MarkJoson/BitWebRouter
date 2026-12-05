@@ -21,11 +21,12 @@ func TestMaintenanceMembershipAndRecovery(t *testing.T) {
 	apply(b, false)
 	s.reconcile(ctx, now)
 	w := s.wans[maintenanceOwner]
-	if w == nil || len(s.wans) != 1 || !s.mayLogin(a, w, now) || s.mayLogin(b, w, now) {
+	if w == nil || len(s.wans) != 1 || !s.mayLogin(a, w) || s.mayLogin(b, w) {
 		t.Fatal("expected one shared WAN and one login device")
 	}
 	apply(b, true)
-	if s.mayLogin(a, w, now) || !s.mayLogin(b, w, now) {
+	s.reconcile(ctx, now)
+	if s.mayLogin(a, w) || !s.mayLogin(b, w) {
 		t.Fatal("login responsibility did not transfer")
 	}
 	for _, ip := range []string{"192.168.20.0", "192.168.20.1", "192.168.20.255", "192.168.21.5"} {

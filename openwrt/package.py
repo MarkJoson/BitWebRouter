@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / 'build/gateway'
 OUT = ROOT / 'dist/gateway'
 APK = ROOT / 'build/imagebuilder/staging_dir/host/bin/apk'
-VERSION = '0.5.0-r1'
+VERSION = '0.5.0-r3'
 NAME = f'campus-gateway-{VERSION}.apk'
 LUCI = f'luci-app-campus-gateway-{VERSION}.apk'
 
