@@ -1,70 +1,126 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="916" viewBox="0 0 1300 916" role="img" aria-labelledby="title desc"><title id="title">BitWebRouter 现场网络拓扑</title><desc id="desc">两个 IPv4 子网共用一个 LAN 交换网络。ESXi 内的 OpenWrt 通过独立的 LAN 和 WAN 虚拟网卡连接共享 LAN 和校园上联。</desc>
-<rect x="0" y="0" width="1300" height="916" fill="white" stroke="none" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="48" y="57" text-anchor="start" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="35" font-weight="700">BitWebRouter 现场网络拓扑</text>
-<text x="1252" y="54" text-anchor="end" fill="#455d6b" font-family="Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400">2026-12-05</text>
-<line x1="48" y1="81" x2="1252" y2="81" stroke="#172b3a" stroke-width="2"/>
-<rect x="48" y="109" width="240" height="108" fill="white" stroke="#58707d" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="168.0" y="142" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="23" font-weight="700">用户设备</text>
-<text x="168.0" y="174" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="20" font-weight="400">192.168.20.0/24</text>
-<text x="168.0" y="201" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">默认网关  192.168.20.1</text>
-<rect x="310" y="109" width="245" height="108" fill="white" stroke="#58707d" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="432.5" y="142" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700">dreamchaser-bbs</text>
-<text x="432.5" y="174" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="20" font-weight="400">192.168.30.7/24</text>
-<text x="432.5" y="201" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">默认网关  192.168.30.1</text>
-<rect x="577" y="109" width="240" height="108" fill="white" stroke="#58707d" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="697.0" y="142" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="23" font-weight="700">老路由器</text>
-<text x="697.0" y="174" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="20" font-weight="400">192.168.30.1/24</text>
-<text x="697.0" y="201" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">DHCP 已关闭</text>
-<rect x="960" y="109" width="292" height="108" fill="white" stroke="#58707d" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="1106.0" y="142" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="23" font-weight="700">校园网</text>
-<text x="1106.0" y="174" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400">校园 DHCP 与深澜认证</text>
-<text x="1106.0" y="201" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">认证服务  10.0.0.55</text>
-<line x1="168" y1="217" x2="168" y2="247" stroke="#58707d" stroke-width="2"/>
-<line x1="432" y1="217" x2="432" y2="247" stroke="#58707d" stroke-width="2"/>
-<line x1="697" y1="217" x2="697" y2="247" stroke="#58707d" stroke-width="2"/>
-<rect x="48" y="247" width="769" height="48" fill="#eaf1f5" stroke="#245774" stroke-width="2" stroke-dasharray="none"/>
-<text x="432" y="278" text-anchor="middle" fill="#245774" font-family="Noto Sans CJK SC, sans-serif" font-size="21" font-weight="600">LAN 交换网络　·　两个 IPv4 子网共用一个二层广播域</text>
-<line x1="263" y1="295" x2="263" y2="431" stroke="#58707d" stroke-width="2"/>
-<line x1="1106" y1="217" x2="1106" y2="431" stroke="#58707d" stroke-width="2"/>
-<rect x="48" y="358" width="1204" height="399" fill="none" stroke="#58707d" stroke-width="1.6" stroke-dasharray="8 5"/>
-<rect x="65" y="345" width="158" height="28" fill="white" stroke="none" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="73" y="366" text-anchor="start" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700">ESXi 宿主机</text>
-<text x="279" y="394" text-anchor="start" fill="#455d6b" font-family="Noto Sans CJK SC, sans-serif" font-size="19" font-weight="600">vmnic0</text>
-<text x="1122" y="394" text-anchor="start" fill="#455d6b" font-family="Noto Sans CJK SC, sans-serif" font-size="19" font-weight="600">vmnic1</text>
-<rect x="125" y="431" width="276" height="68" fill="white" stroke="#58707d" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="263.0" y="459" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="21" font-weight="700">vSwitch0</text>
-<text x="263.0" y="485" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">端口组  VM Network</text>
-<rect x="968" y="431" width="276" height="68" fill="white" stroke="#58707d" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="1106.0" y="459" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="21" font-weight="700">Bitweb校园</text>
-<text x="1106.0" y="485" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">端口组  wan_conn</text>
-<line x1="401" y1="465" x2="476" y2="465" stroke="#58707d" stroke-width="2"/>
-<rect x="476" y="436" width="273" height="58" fill="white" stroke="#58707d" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="612.5" y="460" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="18" font-weight="700">ESXi 管理地址</text>
-<text x="612.5" y="483" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">192.168.30.3</text>
-<line x1="263" y1="499" x2="263" y2="585" stroke="#58707d" stroke-width="2"/>
-<line x1="1106" y1="499" x2="1106" y2="585" stroke="#58707d" stroke-width="2"/>
-<rect x="80" y="542" width="1140" height="193" fill="none" stroke="#245774" stroke-width="1.7" stroke-dasharray="none"/>
-<rect x="462" y="526" width="375" height="31" fill="white" stroke="none" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="650" y="550" text-anchor="middle" fill="#245774" font-family="Noto Sans CJK SC, sans-serif" font-size="21" font-weight="700">BitWebRouter 虚拟机   /   OpenWrt</text>
-<rect x="105" y="585" width="316" height="125" fill="#f1f5f7" stroke="#58707d" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="263.0" y="617" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700">eth0  /  br-lan</text>
-<text x="263.0" y="650" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400">主地址  192.168.20.1/24</text>
-<text x="263.0" y="681" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400">附加地址  192.168.30.2/24</text>
-<rect x="485" y="585" width="330" height="125" fill="white" stroke="#58707d" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="650.0" y="617" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700">Campus Gateway</text>
-<text x="650.0" y="650" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400">按设备组选择逻辑 WAN</text>
-<text x="650.0" y="681" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">策略路由  /  NAT  /  可选 Clash</text>
-<rect x="879" y="585" width="316" height="125" fill="#f1f5f7" stroke="#58707d" stroke-width="1.5" stroke-dasharray="none"/>
-<text x="1037.0" y="617" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700">eth1  /  校园网上联</text>
-<text x="1037.0" y="650" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">承载各组的 macvlan 接口</text>
-<text x="1037.0" y="681" text-anchor="middle" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">逻辑 WAN 容量上限 128</text>
-<line x1="421" y1="648" x2="485" y2="648" stroke="#58707d" stroke-width="2"/>
-<line x1="815" y1="648" x2="879" y2="648" stroke="#58707d" stroke-width="2"/>
-<line x1="48" y1="785" x2="1252" y2="785" stroke="#172b3a" stroke-width="1.3"/>
-<text x="48" y="817" text-anchor="start" fill="#245774" font-family="Noto Sans CJK SC, sans-serif" font-size="18" font-weight="700">地址分配</text>
-<text x="160" y="817" text-anchor="start" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">BitWebRouter 在 LAN 上分配 192.168.20.100–192.168.20.249。</text>
-<text x="48" y="851" text-anchor="start" fill="#245774" font-family="Noto Sans CJK SC, sans-serif" font-size="18" font-weight="700">静态路由</text>
-<text x="160" y="851" text-anchor="start" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">老路由将目的为 192.168.20.0/24 的流量经 LAN 转给 192.168.30.2。</text>
-<text x="48" y="885" text-anchor="start" fill="#245774" font-family="Noto Sans CJK SC, sans-serif" font-size="18" font-weight="700">访问策略</text>
-<text x="160" y="885" text-anchor="start" fill="#172b3a" font-family="Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">当前未启用两网段双向转发。来自 192.168.30.7 的 LuCI 与 ping 请求在 BitWebRouter 被丢弃。</text>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1360" height="984" viewBox="0 0 1360 984" role="img" aria-labelledby="title desc"><title id="title">BitWebRouter 校园网接入拓扑</title><desc id="desc">校园网经 ESXi 的 WAN 虚拟交换机接入 OpenWrt；LAN 虚拟交换机连接管理接口及共享 LAN。老路由器通过自己的 WAN 接入校园网并自动登录 BITWEB，LAN 口接入共享交换网络。用户终端、NAS、Git 服务器、dreamchaser-bbs 和部署服务器共享 LAN；ESXi 管理接口也接入该网络。</desc>
+<defs>
+<g id="router" stroke-linejoin="round">
+ <path d="M-47,-6 v19 a47,15 0 0 0 94,0 v-19" fill="#215373" stroke="#143f58" stroke-width="2"/>
+ <ellipse cx="0" cy="-6" rx="47" ry="16" fill="#427d9d" stroke="#143f58" stroke-width="2"/>
+ <path d="M-29,-11 l12,1 -3,-3 13,5 -15,1 3,-2 -12,-1z M29,-1 l-12,-1 3,3 -13,-5 15,-1 -3,2 12,1z M-11,3 l8,-5 4,1 -6,5 5,-1 -12,4 -2,-5z M11,-15 l-8,5 -4,-1 6,-5 -5,1 12,-4 2,5z" fill="white"/>
+</g>
+<g id="switch" stroke="#204860" stroke-width="1.6" stroke-linejoin="round">
+ <path d="M-54,-8 l16,-14 h88 l-15,14z" fill="#91afbd"/>
+ <path d="M-54,-8 h89 v24 h-89z" fill="#375e73"/><path d="M35,-8 l15,-14 v24 l-15,14z" fill="#203f51"/>
+ <path d="M-45,-1 h11 v8 h-11z m16,0 h11 v8 h-11z m16,0 h11 v8 h-11z m16,0 h11 v8 h-11z" fill="#edf4f6" stroke="none"/>
+ <path d="M20,2 h8" stroke="#bcd7d5" stroke-width="3"/>
+</g>
+<g id="virtual-switch" stroke="#376579" stroke-width="1.7" stroke-linejoin="round">
+ <path d="M-50,-7 l14,-13 h82 l-14,13z" fill="#e3eef2"/>
+ <path d="M-50,-7 h82 v22 h-82z" fill="#b2cbd5"/><path d="M32,-7 l14,-13 v22 l-14,13z" fill="#86a9b8"/>
+ <path d="M-41,0 h10 v7 h-10z m15,0 h10 v7 h-10z m15,0 h10 v7 h-10z m15,0 h10 v7 h-10z" fill="#3c667a" stroke="none"/>
+</g>
+<g id="server" stroke="#294d61" stroke-width="1.8" stroke-linejoin="round">
+ <path d="M-20,-29 l12,-8 h36 l-12,8z" fill="#b3c8d1"/><path d="M16,-29 l12,-8 v59 l-12,9z" fill="#3c6479"/><path d="M-20,-29 h36 v60 h-36z" fill="#66899a"/>
+ <path d="M-15,-21 h25 v9 h-25z m0,16 h25 v9 h-25z" fill="#dce9ee"/><circle cx="6" cy="21" r="2" fill="#e8f5f4" stroke="none"/>
+</g>
+<g id="nas" stroke="#294d61" stroke-width="1.7" stroke-linejoin="round">
+ <path d="M-32,-21 l11,-8 h55 l-11,8z" fill="#b3c8d1"/><path d="M23,-21 l11,-8 v42 l-11,8z" fill="#3c6479"/><path d="M-32,-21 h55 v42 h-55z" fill="#66899a"/>
+ <path d="M-26,-15 h9 v29 h-9z m13,0 h9 v29 h-9z m13,0 h9 v29 h-9z" fill="#dce9ee"/><circle cx="16" cy="-10" r="2" fill="white" stroke="none"/>
+</g>
+<g id="client" stroke="#284b60" stroke-width="2" stroke-linejoin="round">
+ <rect x="-35" y="-28" width="70" height="46" rx="3" fill="#4a7286"/><rect x="-30" y="-23" width="60" height="34" fill="#eef4f7"/>
+ <path d="M-6,18 h12 v8 l13,4 v2 h-38 v-2 l13,-4z" fill="#678999"/>
+</g>
+<g id="cloud"><path d="M-54,25 C-86,25 -90,-12 -60,-18 C-54,-44 -24,-47 -7,-35 C12,-58 49,-47 57,-21 C94,-23 99,22 68,25 Z" fill="#e7f1f6" stroke="#2d6381" stroke-width="2.8"/></g>
+</defs>
+<rect x="0" y="0" width="1360" height="984" fill="white" stroke="none" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="54" y="60" text-anchor="start" fill="#172f42" font-size="35" font-weight="700" font-family="Noto Sans CJK SC, sans-serif">BitWebRouter 校园网接入拓扑</text>
+<text x="1306" y="58" text-anchor="end" fill="#405c6b" font-size="18" font-weight="450" font-family="Noto Sans CJK SC, sans-serif">现场部署   /   2026-12-05</text>
+<line x1="54" y1="82" x2="1306" y2="82" stroke="#172f42" stroke-width="2" stroke-dasharray="none" stroke-linecap="round"/>
+<rect x="54" y="89" width="150" height="125" fill="#f3f6f7" stroke="none" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="129" y="149.5" text-anchor="middle" fill="#172f42" font-size="23" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">校园上联</text>
+<text x="129" y="177.5" text-anchor="middle" fill="#405c6b" font-size="16" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">校园网络</text>
+<rect x="54" y="216" width="150" height="349" fill="#f3f6f7" stroke="none" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="129" y="388.5" text-anchor="middle" fill="#172f42" font-size="23" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">网关层</text>
+<text x="129" y="416.5" text-anchor="middle" fill="#405c6b" font-size="16" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">校园网出口</text>
+<rect x="54" y="567" width="150" height="136" fill="#f3f6f7" stroke="none" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="129" y="633.0" text-anchor="middle" fill="#172f42" font-size="23" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">接入交换</text>
+<text x="129" y="661.0" text-anchor="middle" fill="#405c6b" font-size="16" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">共享 LAN</text>
+<rect x="54" y="705" width="150" height="171" fill="#f3f6f7" stroke="none" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="129" y="788.5" text-anchor="middle" fill="#172f42" font-size="23" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">终端接入</text>
+<text x="129" y="816.5" text-anchor="middle" fill="#405c6b" font-size="16" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">用户与服务器</text>
+<line x1="54" y1="215" x2="1306" y2="215" stroke="#9eafb7" stroke-width="1" stroke-dasharray="3 5" stroke-linecap="round"/>
+<line x1="54" y1="566" x2="1306" y2="566" stroke="#9eafb7" stroke-width="1" stroke-dasharray="3 5" stroke-linecap="round"/>
+<line x1="54" y1="704" x2="1306" y2="704" stroke="#9eafb7" stroke-width="1" stroke-dasharray="3 5" stroke-linecap="round"/>
+<rect x="224" y="234" width="864" height="319" fill="none" stroke="#9cafba" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="242" y="261" text-anchor="start" fill="#405c6b" font-size="18" font-weight="600" font-family="Noto Sans CJK SC, sans-serif">ESXi 宿主机</text>
+<line x1="742" y1="150" x2="1292" y2="150" stroke="#245d80" stroke-width="2.7" stroke-dasharray="none" stroke-linecap="round"/>
+<line x1="1292" y1="150" x2="1292" y2="388" stroke="#245d80" stroke-width="2.7" stroke-dasharray="none" stroke-linecap="round"/>
+<line x1="1292" y1="405" x2="1292" y2="640" stroke="#245d80" stroke-width="2.7" stroke-dasharray="none" stroke-linecap="round"/>
+<line x1="1292" y1="640" x2="711" y2="640" stroke="#245d80" stroke-width="2.7" stroke-dasharray="none" stroke-linecap="round"/>
+<use xlink:href="#router" transform="translate(1292 391) scale(0.93)"/>
+<text x="1278" y="314" text-anchor="end" fill="#405c6b" font-size="17" font-weight="500" font-family="Noto Sans CJK SC, sans-serif">校园网 WAN</text>
+<text x="1237" y="386" text-anchor="end" fill="#172f42" font-size="23" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">老路由器</text>
+<text x="1237" y="418" text-anchor="end" fill="#405c6b" font-size="18" font-weight="550" font-family="Noto Sans CJK SC, sans-serif">BITWEB 自动登录</text>
+<text x="1278" y="487" text-anchor="end" fill="#405c6b" font-size="18" font-weight="500" font-family="Noto Sans CJK SC, sans-serif">LAN  192.168.30.1/24</text>
+<text x="1278" y="515" text-anchor="end" fill="#405c6b" font-size="17" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">DHCP 已关闭</text>
+<line x1="679" y1="176" x2="679" y2="260" stroke="#245d80" stroke-width="2.7" stroke-dasharray="none" stroke-linecap="round"/>
+<line x1="679" y1="277" x2="679" y2="380" stroke="#316e83" stroke-width="2.6" stroke-dasharray="7 5" stroke-linecap="round"/>
+<line x1="679" y1="417" x2="679" y2="503" stroke="#316e83" stroke-width="2.6" stroke-dasharray="7 5" stroke-linecap="round"/>
+<line x1="679" y1="525" x2="679" y2="630" stroke="#245d80" stroke-width="2.7" stroke-dasharray="none" stroke-linecap="round"/>
+<line x1="424" y1="511" x2="679" y2="511" stroke="#316e83" stroke-width="2.6" stroke-dasharray="7 5" stroke-linecap="round"/>
+<line x1="679" y1="650" x2="294" y2="770" stroke="#245d80" stroke-width="2.7" stroke-dasharray="none" stroke-linecap="round"/>
+<line x1="679" y1="650" x2="532" y2="770" stroke="#245d80" stroke-width="2.7" stroke-dasharray="none" stroke-linecap="round"/>
+<line x1="679" y1="650" x2="743" y2="770" stroke="#245d80" stroke-width="2.7" stroke-dasharray="none" stroke-linecap="round"/>
+<line x1="679" y1="650" x2="987" y2="770" stroke="#245d80" stroke-width="2.7" stroke-dasharray="none" stroke-linecap="round"/>
+<line x1="679" y1="650" x2="1223" y2="770" stroke="#245d80" stroke-width="2.7" stroke-dasharray="none" stroke-linecap="round"/>
+<use xlink:href="#cloud" transform="translate(679 150) scale(1)"/>
+<text x="679" y="153" text-anchor="middle" fill="#172f42" font-size="23" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">校园网</text>
+<text x="554" y="137" text-anchor="end" fill="#172f42" font-size="22" font-weight="570" font-family="Noto Sans CJK SC, sans-serif">校园 DHCP 与深澜认证</text>
+<text x="554" y="167" text-anchor="end" fill="#405c6b" font-size="18" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">认证服务  10.0.0.55</text>
+<text x="696" y="207" text-anchor="start" fill="#405c6b" font-size="17" font-weight="500" font-family="Noto Sans CJK SC, sans-serif">vmnic1</text>
+<use xlink:href="#virtual-switch" transform="translate(679 268) scale(1)"/>
+<text x="746" y="265" text-anchor="start" fill="#172f42" font-size="23" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">WAN 虚拟交换机 · Bitweb校园</text>
+<text x="746" y="294" text-anchor="start" fill="#405c6b" font-size="18" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">端口组  wan_conn</text>
+<text x="695" y="345" text-anchor="start" fill="#405c6b" font-size="17" font-weight="500" font-family="Noto Sans CJK SC, sans-serif">eth1</text>
+<use xlink:href="#router" transform="translate(679 391) scale(1.18)"/>
+<text x="746" y="374" text-anchor="start" fill="#172f42" font-size="26" font-weight="700" font-family="Noto Sans CJK SC, sans-serif">BitWebRouter  /  OpenWrt</text>
+<text x="746" y="405" text-anchor="start" fill="#405c6b" font-size="18" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">各设备组通过 macvlan 共用 eth1 上联</text>
+<text x="746" y="433" text-anchor="start" fill="#405c6b" font-size="18" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">最多 128 个逻辑 WAN，按需创建</text>
+<text x="695" y="478" text-anchor="start" fill="#405c6b" font-size="17" font-weight="500" font-family="Noto Sans CJK SC, sans-serif">eth0</text>
+<text x="270" y="369" text-anchor="start" fill="#172f42" font-size="21" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">br-lan 地址</text>
+<text x="270" y="399" text-anchor="start" fill="#405c6b" font-size="19" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">192.168.20.1/24　主地址</text>
+<text x="270" y="428" text-anchor="start" fill="#405c6b" font-size="19" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">192.168.30.2/24　附加地址</text>
+<line x1="535" y1="392" x2="617" y2="392" stroke="#9dafb8" stroke-width="1.4" stroke-dasharray="none" stroke-linecap="round"/>
+<use xlink:href="#virtual-switch" transform="translate(679 513) scale(1)"/>
+<text x="746" y="506" text-anchor="start" fill="#172f42" font-size="23" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">LAN 虚拟交换机 · vSwitch0</text>
+<text x="746" y="537" text-anchor="start" fill="#405c6b" font-size="18" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">端口组  VM Network</text>
+<use xlink:href="#server" transform="translate(397 510) scale(0.64)"/>
+<text x="267" y="480" text-anchor="start" fill="#172f42" font-size="18" font-weight="550" font-family="Noto Sans CJK SC, sans-serif">ESXi 管理接口</text>
+<text x="260" y="545" text-anchor="start" fill="#405c6b" font-size="18" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">192.168.30.3</text>
+<text x="695" y="594" text-anchor="start" fill="#405c6b" font-size="17" font-weight="500" font-family="Noto Sans CJK SC, sans-serif">vmnic0</text>
+<use xlink:href="#switch" transform="translate(679 640) scale(1.14)"/>
+<text x="812" y="592" text-anchor="start" fill="#172f42" font-size="23" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">LAN 交换网络</text>
+<text x="812" y="621" text-anchor="start" fill="#405c6b" font-size="18" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">20、30 两个 IPv4 子网共用一个广播域</text>
+<use xlink:href="#client" transform="translate(294 770) scale(1)"/>
+<text x="294" y="825" text-anchor="middle" fill="#172f42" font-size="21" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">用户终端</text>
+<text x="294" y="851" text-anchor="middle" fill="#172f42" font-size="19" font-weight="450" font-family="Noto Sans CJK SC, sans-serif">192.168.20.0/24</text>
+<text x="294" y="876" text-anchor="middle" fill="#405c6b" font-size="17" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">网关  192.168.20.1</text>
+<use xlink:href="#nas" transform="translate(532 770) scale(1)"/>
+<text x="532" y="825" text-anchor="middle" fill="#172f42" font-size="21" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">NAS</text>
+<text x="532" y="851" text-anchor="middle" fill="#172f42" font-size="19" font-weight="450" font-family="Noto Sans CJK SC, sans-serif">192.168.30.4</text>
+<use xlink:href="#server" transform="translate(743 770) scale(1)"/>
+<text x="743" y="825" text-anchor="middle" fill="#172f42" font-size="21" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">Git 服务器</text>
+<text x="743" y="851" text-anchor="middle" fill="#172f42" font-size="19" font-weight="450" font-family="Noto Sans CJK SC, sans-serif">192.168.30.5</text>
+<use xlink:href="#server" transform="translate(987 770) scale(1)"/>
+<text x="987" y="825" text-anchor="middle" fill="#172f42" font-size="21" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">dreamchaser-bbs</text>
+<text x="987" y="851" text-anchor="middle" fill="#172f42" font-size="19" font-weight="450" font-family="Noto Sans CJK SC, sans-serif">192.168.30.7/24</text>
+<text x="987" y="876" text-anchor="middle" fill="#405c6b" font-size="17" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">网关  192.168.30.1</text>
+<use xlink:href="#server" transform="translate(1223 770) scale(1)"/>
+<text x="1223" y="825" text-anchor="middle" fill="#172f42" font-size="21" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">部署服务器</text>
+<text x="1223" y="851" text-anchor="middle" fill="#172f42" font-size="19" font-weight="450" font-family="Noto Sans CJK SC, sans-serif">192.168.30.254</text>
+<line x1="54" y1="898" x2="1306" y2="898" stroke="#172f42" stroke-width="1.5" stroke-dasharray="none" stroke-linecap="round"/>
+<line x1="56" y1="925" x2="105" y2="925" stroke="#245d80" stroke-width="2.7" stroke-dasharray="none" stroke-linecap="round"/>
+<text x="118" y="931" text-anchor="start" fill="#405c6b" font-size="17" font-weight="450" font-family="Noto Sans CJK SC, sans-serif">LAN 或上联链路</text>
+<line x1="325" y1="925" x2="374" y2="925" stroke="#316e83" stroke-width="2.6" stroke-dasharray="7 5" stroke-linecap="round"/>
+<text x="387" y="931" text-anchor="start" fill="#405c6b" font-size="17" font-weight="450" font-family="Noto Sans CJK SC, sans-serif">宿主机内虚拟链路</text>
+<text x="54" y="962" text-anchor="start" fill="#172f42" font-size="17" font-weight="650" font-family="Noto Sans CJK SC, sans-serif">静态路由</text>
+<text x="154" y="962" text-anchor="start" fill="#405c6b" font-size="18" font-weight="400" font-family="Noto Sans CJK SC, sans-serif">老路由将 192.168.20.0/24 转给 192.168.30.2。当前未启用两个子网的双向转发。</text>
 </svg>

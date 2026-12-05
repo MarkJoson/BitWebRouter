@@ -8,6 +8,8 @@
 
 ![BitWebRouter 现场网络拓扑](../../docs/images/bitwebrouter-topology.svg)
 
+BitWebRouter 和老路由器各自通过 WAN 接入校园网，两个 LAN 口接入同一个交换网络。老路由器的 LAN 地址为 `192.168.30.1`，已配置 BITWEB 自动登录，DHCP 已关闭。
+
 | 项目 | 现场值 |
 |---|---|
 | ESXi | 管理地址 `192.168.30.3`，虚拟机 `BitWebRouter`（ID 7），8 vCPU，8 GiB 内存 |

@@ -8,6 +8,26 @@
 
 0.5.0-r3 支持最多 128 个按需创建的 WAN 组。运行 `make gateway-package` 后，核心服务和 LuCI 插件的 APK 会生成在 `dist/gateway/`。实验镜像默认停用，填写站点参数后启用。构建、启用和回滚见 [实验部署](docs/deployment.md)，校园网接入参数见 [Provider 配置](docs/campus-provider.md)，验收状态见 [测试报告](docs/test-report.md)。
 
+## 现场拓扑：两个校园网出口共用一个 LAN
+
+![BitWebRouter 经 ESXi 上联校园网，老路由器经自己的 WAN 自动登录 BITWEB，两台路由器的 LAN 口接入同一交换网络](docs/images/bitwebrouter-topology.svg)
+
+**BitWebRouter** 运行在 ESXi 上，通过宿主机的 `vmnic1` 接入校园网，通过 `vmnic0` 接入 LAN。它为用户设备分配 `192.168.20.100–192.168.20.249`，默认网关为 `192.168.20.1`。设备组在这条校园网上联上各自使用逻辑 WAN。
+
+**老路由器** 的 LAN 地址为 `192.168.30.1`，DHCP 已关闭。以它为默认网关的设备通过它自己的 WAN 访问校园网，由老路由器自动登录 BITWEB。
+
+| 30 网段设备 | LAN 地址 |
+|---|---|
+| 老路由器 | `192.168.30.1` |
+| BitWebRouter（`br-lan` 附加地址） | `192.168.30.2` |
+| ESXi 管理接口 | `192.168.30.3` |
+| NAS | `192.168.30.4` |
+| Git 服务器 | `192.168.30.5` |
+| dreamchaser-bbs | `192.168.30.7` |
+| 部署服务器 | `192.168.30.254` |
+
+两个 IPv4 子网共用一个二层广播域。老路由器已将目的为 `192.168.20.0/24` 的流量指向 `192.168.30.2`，BitWebRouter 当前未启用两网段的双向转发。[现场配置与访问验证](sites/BitWebRouter/README.md) · [高清拓扑图](docs/images/bitwebrouter-topology.png)
+
 ## 一个 LAN 如何共享多个校园网出口
 
 ![手机和笔记本共用 cwan001，台式机使用 cwan002；三台设备接同一交换机，两组共用物理上联 eth1](docs/images/device-groups.png)
